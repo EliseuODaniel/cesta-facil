@@ -1,5 +1,5 @@
 use crate::collector::{
-    build_http_client, check_city_ceps, crawl_city, CrawlMode,
+    build_http_client, check_city_ceps, crawl_city, fetch_on_demand_query, CrawlMode,
 };
 use crate::db::{
     delete_feed_source, delete_flyer_source, get_b2b_insights, get_catalog_stats,
@@ -12,6 +12,7 @@ use crate::nfce::{
     fetch_public_nfce_url, import_receipt_into_db, parse_nfce_xml, parse_receipt_text,
     FetchUrlOutcome, NfceImportResponse,
 };
+use crate::normalizer::normalize_text;
 use crate::optimizer::{compare_basket, CompareMode};
 use crate::stores::{coverage_for_city, match_physical_store, stores_for_city, CITIES};
 use axum::extract::{Path as AxumPath, Query, State};
@@ -19,12 +20,13 @@ use axum::http::{header, StatusCode};
 use axum::response::{Html, IntoResponse};
 use axum::routing::{delete, get, post};
 use axum::{Json, Router};
-use chrono::{Duration as ChronoDuration, Local, NaiveTime, Utc};
+use chrono::{DateTime, Datelike, Duration as ChronoDuration, Local, NaiveTime, Utc, Weekday};
 use rusqlite::Connection;
 use serde::Deserialize;
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
-use tokio::sync::Mutex as AsyncMutex;
+use tokio::sync::{Mutex as AsyncMutex, Semaphore};
 
 const INDEX_HTML: &str = include_str!("../../public/index.html");
 const ADMIN_HTML: &str = include_str!("../../public/admin.html");
@@ -37,7 +39,33 @@ pub struct AppState {
     pub db: Arc<std::sync::Mutex<Connection>>,
     pub db_path: PathBuf,
     pub crawl_lock: Arc<AsyncMutex<()>>,
+    pub on_demand_cache: Arc<std::sync::Mutex<HashMap<String, DateTime<Utc>>>>,
+    pub on_demand_sem: Arc<Semaphore>,
     pub schedule_hour: Option<u32>,
+}
+
+pub fn check_and_mark_on_demand(
+    cache: &mut HashMap<String, DateTime<Utc>>,
+    city_id: &str,
+    query: &str,
+    now: DateTime<Utc>,
+) -> bool {
+    let norm = normalize_text(query);
+    if norm.len() < 4 {
+        return false;
+    }
+    let ttl = ChronoDuration::hours(6);
+    if cache.len() > 2000 {
+        cache.retain(|_, ts| now - *ts < ttl);
+    }
+    let key = format!("{city_id}|{norm}");
+    if let Some(prev) = cache.get(&key) {
+        if now - *prev < ttl {
+            return false;
+        }
+    }
+    cache.insert(key, now);
+    true
 }
 
 #[derive(Debug, Deserialize)]
@@ -112,22 +140,55 @@ async fn handle_suggest(
     if query.trim().len() < 2 {
         return (StatusCode::OK, Json(serde_json::json!({ "suggestions": [] }))).into_response();
     }
+
     let db = state.db.clone();
+    let city_c = city_id.clone();
+    let query_c = query.clone();
     let res = tokio::task::spawn_blocking(move || {
         let conn = db.lock().expect("db lock poisoned");
-        suggest_products(&conn, &city_id, &query, limit)
+        suggest_products(&conn, &city_c, &query_c, limit)
     })
     .await;
 
-    match res {
-        Ok(Ok(suggestions)) => (
-            StatusCode::OK,
-            Json(serde_json::json!({ "suggestions": suggestions })),
-        )
-            .into_response(),
-        Ok(Err(e)) => json_err(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
-        Err(e) => json_err(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
+    let mut suggestions = match res {
+        Ok(Ok(s)) => s,
+        Ok(Err(e)) => return json_err(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
+        Err(e) => return json_err(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
+    };
+
+    let mut live_fetched = false;
+    if suggestions.is_empty() && query.trim().len() >= 4 {
+        let should_fetch = {
+            let mut cache = state.on_demand_cache.lock().expect("cache lock poisoned");
+            check_and_mark_on_demand(&mut cache, &city_id, &query, Utc::now())
+        };
+        if should_fetch {
+            if let Ok(_permit) = state.on_demand_sem.acquire().await {
+                if let Ok(added) = fetch_on_demand_query(state.db.clone(), &city_id, &query).await {
+                    if added > 0 {
+                        live_fetched = true;
+                        let db2 = state.db.clone();
+                        let city2 = city_id.clone();
+                        let query2 = query.clone();
+                        if let Ok(Ok(refetched)) = tokio::task::spawn_blocking(move || {
+                            let conn = db2.lock().expect("db lock poisoned");
+                            suggest_products(&conn, &city2, &query2, limit)
+                        })
+                        .await
+                        {
+                            suggestions = refetched;
+                        }
+                    }
+                }
+            }
+        }
     }
+
+    (
+        StatusCode::OK,
+        Json(serde_json::json!({ "suggestions": suggestions, "liveFetched": live_fetched })),
+    )
+        .into_response()
 }
 
 async fn handle_manifest() -> impl IntoResponse {
@@ -212,6 +273,9 @@ async fn handle_stats(
             val["scheduler"] = serde_json::json!({
                 "enabled": schedule_hour.is_some(),
                 "hourLocal": schedule_hour,
+                "dailyMode": "hybrid",
+                "weeklyDeepDay": "Domingo",
+                "onDemandEnabled": true,
                 "nextRunLocal": next_scheduled_run_iso(schedule_hour),
             });
             val["llmStatus"] = serde_json::to_value(current_llm_status()).unwrap();
@@ -264,17 +328,71 @@ async fn handle_compare(
     let transport_cost_cents = (transport_reais * 100.0).round() as i64;
 
     let db = state.db.clone();
+    let city_c = city_id.clone();
+    let items_c = items.clone();
     let res = tokio::task::spawn_blocking(move || {
         let mut conn = db.lock().expect("db lock poisoned");
-        compare_basket(&mut conn, &city_id, &items, mode, transport_cost_cents, true)
+        compare_basket(&mut conn, &city_c, &items_c, mode, transport_cost_cents, true)
     })
     .await;
 
-    match res {
-        Ok(Ok(cmp)) => (StatusCode::OK, Json(serde_json::to_value(cmp).unwrap())).into_response(),
-        Ok(Err(e)) => json_err(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
-        Err(e) => json_err(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
+    let mut cmp = match res {
+        Ok(Ok(c)) => c,
+        Ok(Err(e)) => return json_err(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
+        Err(e) => return json_err(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
+    };
+
+    // Camada 3: Busca sob demanda para ate 3 itens raros com <= 1 oferta no banco
+    let rare_queries: Vec<String> = cmp
+        .items
+        .iter()
+        .filter(|it| it.offers_by_store.values().filter(|v| v.is_some()).count() <= 1)
+        .take(3)
+        .map(|it| it.query.clone())
+        .collect();
+
+    let mut enriched_queries = Vec::new();
+    let mut total_added = 0_i64;
+    for rq in rare_queries {
+        let should_fetch = {
+            let mut cache = state.on_demand_cache.lock().expect("cache lock poisoned");
+            check_and_mark_on_demand(&mut cache, &city_id, &rq, Utc::now())
+        };
+        if !should_fetch {
+            continue;
+        }
+        if let Ok(_permit) = state.on_demand_sem.acquire().await {
+            if let Ok(added) = fetch_on_demand_query(state.db.clone(), &city_id, &rq).await {
+                if added > 0 {
+                    total_added += added;
+                    enriched_queries.push(rq);
+                }
+            }
+        }
     }
+
+    if total_added > 0 {
+        let db2 = state.db.clone();
+        let city2 = city_id.clone();
+        let items2 = items.clone();
+        if let Ok(Ok(refreshed)) = tokio::task::spawn_blocking(move || {
+            let mut conn = db2.lock().expect("db lock poisoned");
+            compare_basket(&mut conn, &city2, &items2, mode, transport_cost_cents, false)
+        })
+        .await
+        {
+            cmp = refreshed;
+        }
+    }
+
+    let mut val = serde_json::to_value(cmp).unwrap();
+    if total_added > 0 {
+        val["onDemandEnriched"] = serde_json::json!({
+            "queries": enriched_queries,
+            "productsAdded": total_added,
+        });
+    }
+    (StatusCode::OK, Json(val)).into_response()
 }
 
 async fn handle_crawl(
@@ -739,8 +857,18 @@ fn spawn_daily_scheduler(state: AppState, hour: u32) {
             tokio::time::sleep(std::time::Duration::from_secs(wait_secs)).await;
 
             if let Ok(_guard) = state.crawl_lock.try_lock() {
-                println!("[Scheduler] Executando sync-all diario automatico...");
-                match crawl_city(state.db.clone(), None, CrawlMode::Hybrid, 3, None).await {
+                let is_sunday = Local::now().weekday() == Weekday::Sun;
+                let (sched_mode, sched_pages) = if is_sunday {
+                    (CrawlMode::Deep, 6)
+                } else {
+                    (CrawlMode::Hybrid, 3)
+                };
+                println!(
+                    "[Scheduler] Executando sync-all automatico [mode={}, max_pages={}]...",
+                    sched_mode.as_str(),
+                    sched_pages
+                );
+                match crawl_city(state.db.clone(), None, sched_mode, sched_pages, None).await {
                     Ok(rep) => println!(
                         "[Scheduler] Crawl: {} SKUs | {}/{} redes OK | {} ms | {:.2} MB RSS",
                         rep.products_upserted, rep.stores_ok, rep.stores.len(), rep.duration_ms, rep.peak_rss_mb
@@ -768,6 +896,8 @@ pub async fn start_server(
         db,
         db_path,
         crawl_lock: Arc::new(AsyncMutex::new(())),
+        on_demand_cache: Arc::new(std::sync::Mutex::new(HashMap::new())),
+        on_demand_sem: Arc::new(Semaphore::new(2)),
         schedule_hour,
     };
 

@@ -30,6 +30,7 @@ pub enum CrawlMode {
     Queries,
     Categories,
     Hybrid,
+    Deep,
 }
 
 impl CrawlMode {
@@ -38,6 +39,7 @@ impl CrawlMode {
             CrawlMode::Queries => "queries",
             CrawlMode::Categories => "categories",
             CrawlMode::Hybrid => "hybrid",
+            CrawlMode::Deep => "deep",
         }
     }
 
@@ -45,6 +47,7 @@ impl CrawlMode {
         match s.trim().to_lowercase().as_str() {
             "queries" => CrawlMode::Queries,
             "categories" => CrawlMode::Categories,
+            "deep" => CrawlMode::Deep,
             _ => CrawlMode::Hybrid,
         }
     }
@@ -247,6 +250,15 @@ pub fn build_http_client() -> Result<Client, reqwest::Error> {
     Client::builder()
         .timeout(Duration::from_secs(15))
         .pool_max_idle_per_host(8)
+        .gzip(true)
+        .brotli(true)
+        .build()
+}
+
+pub fn build_fast_http_client() -> Result<Client, reqwest::Error> {
+    Client::builder()
+        .timeout(Duration::from_secs(5))
+        .pool_max_idle_per_host(6)
         .gzip(true)
         .brotli(true)
         .build()
@@ -684,10 +696,8 @@ fn extract_category_slug(node: &VtexCategoryNode) -> Option<String> {
 enum FetchTask {
     Query(String),
     Category {
-        cat_id: i64,
-        slug: String,
-        parent_id: Option<i64>,
-        parent_slug: Option<String>,
+        path_suffix: String,
+        fq_path: String,
     },
 }
 
@@ -742,46 +752,68 @@ async fn crawl_single_vtex_store(
     let mut bytes = reg_bytes;
     let mut tasks: Vec<FetchTask> = Vec::new();
     let mut categories_scanned = 0_usize;
+    let is_deep = mode == CrawlMode::Deep;
 
-    if matches!(mode, CrawlMode::Categories | CrawlMode::Hybrid) {
-        let cat_url = format!("{}/api/catalog_system/pub/category/tree/2", store.base_url);
+    if matches!(mode, CrawlMode::Categories | CrawlMode::Hybrid | CrawlMode::Deep) {
+        let depth = if is_deep { 3 } else { 2 };
+        let sub_cap = if is_deep { 80_usize } else { 24_usize };
+        let cat_url = format!("{}/api/catalog_system/pub/category/tree/{depth}", store.base_url);
         if let Ok((tree, b, r)) =
             fetch_json_with_retry::<Vec<VtexCategoryNode>>(&client, &cat_url, None, 1).await
         {
             requests += r;
             bytes += b;
-            let mut l2_added = 0_usize;
+            let mut sub_added = 0_usize;
             for node in tree {
                 let name = node.name.as_deref().unwrap_or("");
                 if !is_grocery_category(name) {
                     continue;
                 }
-                if let (Some(cat_id), Some(slug)) = (node.id, extract_category_slug(&node)) {
+                if let (Some(id1), Some(slug1)) = (node.id, extract_category_slug(&node)) {
                     categories_scanned += 1;
                     tasks.push(FetchTask::Category {
-                        cat_id,
-                        slug: slug.clone(),
-                        parent_id: None,
-                        parent_slug: None,
+                        path_suffix: format!("/category-1/{slug1}"),
+                        fq_path: format!("{id1}"),
                     });
-                    if let Some(children) = node.children {
-                        for child in children {
-                            if l2_added >= 24 {
+                    if let Some(children2) = node.children {
+                        for child2 in children2 {
+                            if sub_added >= sub_cap {
                                 break;
                             }
-                            let c_name = child.name.as_deref().unwrap_or("");
-                            if !is_grocery_category(c_name) {
+                            let name2 = child2.name.as_deref().unwrap_or("");
+                            if !is_grocery_category(name2) {
                                 continue;
                             }
-                            if let (Some(cid), Some(cslug)) = (child.id, extract_category_slug(&child)) {
+                            if let (Some(id2), Some(slug2)) = (child2.id, extract_category_slug(&child2)) {
                                 categories_scanned += 1;
-                                l2_added += 1;
+                                sub_added += 1;
                                 tasks.push(FetchTask::Category {
-                                    cat_id: cid,
-                                    slug: cslug,
-                                    parent_id: Some(cat_id),
-                                    parent_slug: Some(slug.clone()),
+                                    path_suffix: format!("/category-1/{slug1}/category-2/{slug2}"),
+                                    fq_path: format!("{id1}/{id2}"),
                                 });
+                                if is_deep {
+                                    if let Some(children3) = child2.children {
+                                        for child3 in children3 {
+                                            if sub_added >= sub_cap {
+                                                break;
+                                            }
+                                            let name3 = child3.name.as_deref().unwrap_or("");
+                                            if !is_grocery_category(name3) {
+                                                continue;
+                                            }
+                                            if let (Some(id3), Some(slug3)) = (child3.id, extract_category_slug(&child3)) {
+                                                categories_scanned += 1;
+                                                sub_added += 1;
+                                                tasks.push(FetchTask::Category {
+                                                    path_suffix: format!(
+                                                        "/category-1/{slug1}/category-2/{slug2}/category-3/{slug3}"
+                                                    ),
+                                                    fq_path: format!("{id1}/{id2}/{id3}"),
+                                                });
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -790,13 +822,24 @@ async fn crawl_single_vtex_store(
         }
     }
 
-    if matches!(mode, CrawlMode::Queries | CrawlMode::Hybrid) || tasks.is_empty() {
+    if matches!(mode, CrawlMode::Queries | CrawlMode::Hybrid | CrawlMode::Deep) || tasks.is_empty() {
         for q in queries {
             tasks.push(FetchTask::Query(q));
         }
     }
 
-    let sem = Arc::new(Semaphore::new(store.max_concurrency.max(1)));
+    let eff_concurrency = if is_deep { 2 } else { store.max_concurrency.max(1) };
+    let eff_delay_ms = if is_deep {
+        store.min_delay_ms.max(250)
+    } else {
+        store.min_delay_ms
+    };
+    let eff_pages = if is_deep {
+        max_pages.clamp(5, 10)
+    } else {
+        max_pages.max(1)
+    };
+    let sem = Arc::new(Semaphore::new(eff_concurrency));
     let now_iso = Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
 
     let mut handles = Vec::with_capacity(tasks.len());
@@ -841,24 +884,18 @@ async fn crawl_single_vtex_store(
                     } else {
                         local_reqs += 1;
                     }
-                    if store.min_delay_ms > 0 {
-                        tokio::time::sleep(Duration::from_millis(store.min_delay_ms)).await;
+                    if eff_delay_ms > 0 {
+                        tokio::time::sleep(Duration::from_millis(eff_delay_ms)).await;
                     }
                 }
                 FetchTask::Category {
-                    cat_id,
-                    slug,
-                    parent_id,
-                    parent_slug,
+                    path_suffix,
+                    fq_path,
                 } => {
                     let count = 50_usize;
                     let mut got_any_is = false;
-                    for page in 1..=max_pages.max(1) {
-                        let suffix = match &parent_slug {
-                            Some(pslug) => format!("/category-1/{pslug}/category-2/{slug}"),
-                            None => format!("/category-1/{slug}"),
-                        };
-                        let url = build_is_url(&store, rid_c.as_deref(), &suffix, None, count, page);
+                    for page in 1..=eff_pages {
+                        let url = build_is_url(&store, rid_c.as_deref(), &path_suffix, None, count, page);
                         match fetch_json_with_retry::<VtexSearchResponse>(
                             &client_c,
                             &url,
@@ -890,16 +927,12 @@ async fn crawl_single_vtex_store(
                                 break;
                             }
                         }
-                        if store.min_delay_ms > 0 {
-                            tokio::time::sleep(Duration::from_millis(store.min_delay_ms)).await;
+                        if eff_delay_ms > 0 {
+                            tokio::time::sleep(Duration::from_millis(eff_delay_ms)).await;
                         }
                     }
 
                     if !got_any_is {
-                        let fq_path = match parent_id {
-                            Some(pid) => format!("{pid}/{cat_id}"),
-                            None => format!("{cat_id}"),
-                        };
                         let leg_url = format!(
                             "{}/api/catalog_system/pub/products/search?fq=C:/{fq_path}/&_from=0&_to=49",
                             store.base_url
@@ -1002,7 +1035,8 @@ async fn crawl_tenda_store(
     }
 
     let mut tasks = Vec::new();
-    if matches!(mode, CrawlMode::Categories | CrawlMode::Hybrid) {
+    let is_deep = mode == CrawlMode::Deep;
+    if matches!(mode, CrawlMode::Categories | CrawlMode::Hybrid | CrawlMode::Deep) {
         let dept_url = format!("{}/api/public/store/departments", store.base_url);
         if let Ok((depts, b, r)) =
             fetch_json_with_retry::<Vec<TendaDepartment>>(&client, &dept_url, None, 1).await
@@ -1021,13 +1055,15 @@ async fn crawl_tenda_store(
         }
     }
 
-    if matches!(mode, CrawlMode::Queries | CrawlMode::Hybrid) || tasks.is_empty() {
+    if matches!(mode, CrawlMode::Queries | CrawlMode::Hybrid | CrawlMode::Deep) || tasks.is_empty() {
         for q in queries {
             tasks.push(TendaTask::Query(q));
         }
     }
 
-    let sem = Arc::new(Semaphore::new(store.max_concurrency.max(1)));
+    let eff_concurrency = if is_deep { 2 } else { store.max_concurrency.max(1) };
+    let eff_delay_ms = if is_deep { store.min_delay_ms.max(250) } else { store.min_delay_ms };
+    let sem = Arc::new(Semaphore::new(eff_concurrency));
     let now_iso = Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
 
     let mut handles = Vec::with_capacity(tasks.len());
@@ -1044,8 +1080,11 @@ async fn crawl_tenda_store(
 
             match task {
                 TendaTask::Dept(dept_id) => {
-                    for seed in ["a", "e"] {
-                        let pages_for_seed = if seed == "a" {
+                    let seeds: &[&str] = if is_deep { &["a", "e", "o", "i"] } else { &["a", "e"] };
+                    for &seed in seeds {
+                        let pages_for_seed = if is_deep {
+                            max_pages.clamp(5, 10)
+                        } else if seed == "a" {
                             max_pages.clamp(1, 6)
                         } else {
                             max_pages.clamp(1, 3)
@@ -1080,8 +1119,8 @@ async fn crawl_tenda_store(
                                     break;
                                 }
                             }
-                            if store.min_delay_ms > 0 {
-                                tokio::time::sleep(Duration::from_millis(store.min_delay_ms)).await;
+                            if eff_delay_ms > 0 {
+                                tokio::time::sleep(Duration::from_millis(eff_delay_ms)).await;
                             }
                         }
                     }
@@ -1105,8 +1144,8 @@ async fn crawl_tenda_store(
                     } else {
                         local_reqs += 1;
                     }
-                    if store.min_delay_ms > 0 {
-                        tokio::time::sleep(Duration::from_millis(store.min_delay_ms)).await;
+                    if eff_delay_ms > 0 {
+                        tokio::time::sleep(Duration::from_millis(eff_delay_ms)).await;
                     }
                 }
             }
@@ -1446,13 +1485,17 @@ async fn crawl_gpa_store(
     client: Client,
     db: Arc<Mutex<Connection>>,
     store: StoreConfig,
+    mode: CrawlMode,
     max_pages: usize,
     queries: Vec<String>,
 ) -> StoreCrawlReport {
     let t0 = Instant::now();
-    let sem = Arc::new(Semaphore::new(store.max_concurrency.max(1)));
+    let is_deep = mode == CrawlMode::Deep;
+    let eff_concurrency = if is_deep { 2 } else { store.max_concurrency.max(1) };
+    let eff_delay_ms = if is_deep { store.min_delay_ms.max(250) } else { store.min_delay_ms };
+    let sem = Arc::new(Semaphore::new(eff_concurrency));
     let now_iso = Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
-    let pages_cap = max_pages.clamp(1, 3);
+    let pages_cap = if is_deep { max_pages.clamp(4, 6) } else { max_pages.clamp(1, 3) };
     let categories_scanned = queries.len();
 
     let mut handles = Vec::with_capacity(queries.len());
@@ -1507,8 +1550,8 @@ async fn crawl_gpa_store(
                         break;
                     }
                 }
-                if store.min_delay_ms > 0 {
-                    tokio::time::sleep(Duration::from_millis(store.min_delay_ms)).await;
+                if eff_delay_ms > 0 {
+                    tokio::time::sleep(Duration::from_millis(eff_delay_ms)).await;
                 }
             }
 
@@ -1620,7 +1663,7 @@ pub async fn crawl_city(
                     crawl_tenda_store(client_c, db_c, store, mode, max_pages, q_c).await
                 }
                 StoreAdapter::GpaSearch => {
-                    crawl_gpa_store(client_c, db_c, store, max_pages, q_c).await
+                    crawl_gpa_store(client_c, db_c, store, mode, max_pages, q_c).await
                 }
                 StoreAdapter::HtmlFlyerJacomar
                 | StoreAdapter::HtmlFlyerHiga
@@ -1902,4 +1945,164 @@ pub async fn check_city_ceps(city_id: &str) -> Result<CityCepCheckReport, String
         city_name: format!("{} - {}", city.name, city.state),
         stores: store_reports,
     })
+}
+
+pub async fn fetch_on_demand_query(
+    db: Arc<Mutex<Connection>>,
+    city_id: &str,
+    query: &str,
+) -> Result<i64, String> {
+    let clean_query = query.trim().to_string();
+    if clean_query.len() < 3 {
+        return Ok(0);
+    }
+
+    let stores: Vec<StoreConfig> = stores_for_city(Some(city_id))
+        .into_iter()
+        .filter(|s| {
+            matches!(
+                s.adapter,
+                StoreAdapter::Vtex | StoreAdapter::TendaRest | StoreAdapter::GpaSearch
+            )
+        })
+        .collect();
+    if stores.is_empty() {
+        return Ok(0);
+    }
+
+    let saved_regions: HashMap<String, String> = {
+        let db_c = db.clone();
+        let cid = city_id.to_string();
+        tokio::task::spawn_blocking(move || {
+            let conn = db_c.lock().expect("db lock poisoned");
+            let mut map = HashMap::new();
+            if let Ok(mut stmt) = conn.prepare(
+                "SELECT id, region_id FROM stores WHERE city_id = ?1 AND region_id IS NOT NULL",
+            ) {
+                if let Ok(rows) = stmt.query_map(rusqlite::params![cid], |r| {
+                    Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+                }) {
+                    for row in rows.flatten() {
+                        if !matches!(
+                            row.1.as_str(),
+                            "none" | "html-public" | "tenda-public-rest" | "gpa-store-461"
+                        ) {
+                            map.insert(row.0, row.1);
+                        }
+                    }
+                }
+            }
+            map
+        })
+        .await
+        .map_err(|e| e.to_string())?
+    };
+
+    let client = build_fast_http_client().map_err(|e| e.to_string())?;
+    let now_iso = Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
+    let mut handles = Vec::with_capacity(stores.len());
+
+    for store in stores {
+        let client_c = client.clone();
+        let q_c = clean_query.clone();
+        let now_c = now_iso.clone();
+        let rid_opt = saved_regions.get(store.id).cloned();
+
+        handles.push(tokio::spawn(async move {
+            let mut out = Vec::new();
+            match store.adapter {
+                StoreAdapter::Vtex => {
+                    let cookie_header = match (store.region_strategy, rid_opt.as_deref()) {
+                        (RegionStrategy::Cookie, Some(rid)) => {
+                            Some(format!("vtex_segment={}", build_vtex_segment_cookie(rid)))
+                        }
+                        _ => None,
+                    };
+                    let url = build_is_url(&store, rid_opt.as_deref(), "/", Some(&q_c), 12, 1);
+                    if let Ok((parsed, _, _)) = fetch_json_with_retry::<VtexSearchResponse>(
+                        &client_c,
+                        &url,
+                        cookie_header.as_deref(),
+                        0,
+                    )
+                    .await
+                    {
+                        for p in parsed.products.unwrap_or_default() {
+                            if let Some(norm) = normalize_vtex_product(&store, p, &now_c) {
+                                out.push(norm);
+                            }
+                        }
+                    }
+                }
+                StoreAdapter::TendaRest => {
+                    let url = format!(
+                        "{}/api/public/store/search?query={}&page=1&size=12",
+                        store.base_url,
+                        url_encode_component(&q_c)
+                    );
+                    if let Ok((parsed, _, _)) =
+                        fetch_json_with_retry::<TendaSearchResponse>(&client_c, &url, None, 0).await
+                    {
+                        for p in parsed.products.unwrap_or_default() {
+                            if let Some(norm) = normalize_tenda_product(store.id, p, &now_c) {
+                                out.push(norm);
+                            }
+                        }
+                    }
+                }
+                StoreAdapter::GpaSearch => {
+                    let endpoint = format!("{}/pa/search/search", store.base_url);
+                    let body = serde_json::json!({
+                        "terms": q_c,
+                        "page": 1,
+                        "resultsPerPage": 12,
+                        "storeId": 461,
+                        "sortBy": "relevance",
+                        "department": "ecom",
+                        "customerPlus": true
+                    });
+                    if let Ok((parsed, _, _)) = post_json_with_retry::<_, GpaSearchResponse>(
+                        &client_c,
+                        &endpoint,
+                        &body,
+                        Some("https://www.paodeacucar.com"),
+                        0,
+                    )
+                    .await
+                    {
+                        for p in parsed.products.unwrap_or_default() {
+                            if let Some(norm) = normalize_gpa_product(store.id, p, &now_c) {
+                                out.push(norm);
+                            }
+                        }
+                    }
+                }
+                _ => {}
+            }
+            out
+        }));
+    }
+
+    let mut dedup: HashMap<(String, String), ProductUpsertInput> = HashMap::new();
+    for h in handles {
+        if let Ok(list) = h.await {
+            for p in list {
+                dedup.insert((p.store_id.clone(), p.external_id.clone()), p);
+            }
+        }
+    }
+    let items: Vec<ProductUpsertInput> = dedup.into_values().collect();
+    if items.is_empty() {
+        return Ok(0);
+    }
+
+    let db_c = db.clone();
+    tokio::task::spawn_blocking(move || {
+        let mut conn = db_c.lock().expect("db lock poisoned");
+        let (upserted, _) = upsert_products_batch(&mut conn, &items)?;
+        Ok::<i64, rusqlite::Error>(upserted)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+    .map_err(|e| e.to_string())
 }

@@ -7,20 +7,12 @@ Comparador de cestas de supermercado em **Rust (`1.100.1`) + SQLite WAL/FTS5 + P
 
 ---
 
-## Camadas de Captura de Preços
+## Estratégia Padrão Ouro (3 Camadas + Sob Demanda)
 
-1. **Coletor Direto APIs + Tabloides HTML (18 redes automatizadas):**
-   - **VTEX Intelligent Search + Árvore Nível 2:** Festval, Super Muffato, Angeloni, Atacadão, Sam's Club, Savegnago, Covabra, Pague Menos, Oba Hortifruti e Giga Atacado.
-   - **API Pública GPA (Pão de Açúcar):** busca paginada em Curitiba e Campinas.
-   - **API REST Pública Tenda Atacado:** departamentos + termos expandidos.
-   - **HTML Público:** Jacomar (`/ofertas`), Higa Atacado (`/`) e Tauste (`/campinas1/`).
-2. **Feeds Oficiais de Afiliados (`XML / CSV / .csv.gz / .xml.gz`):**
-   - Suporte nativo à descompressão Gzip (`flate2`) e colunas **Awin**, **Lomadee (PT-BR)**, Rakuten e Google Shopping XML, com cache condicional `ETag` + `SHA-256`.
-   - Veja o passo a passo completo em [`docs/AFILIADOS-AWIN-LOMADEE.md`](docs/AFILIADOS-AWIN-LOMADEE.md).
-3. **Extrator Automático de Encartes via IA (`Gemini 2.5 Flash-Lite` / `OpenAI`) — [Backlog P0](BACKLOG.md):**
-   - Motor pronto em `rust/src/flyers.rs` (dedup por `SHA-256`), aguardando apenas `GEMINI_API_KEY` + mapeamento semanal das URLs em [`BACKLOG.md`](BACKLOG.md).
-4. **Leitor Voluntário de NFC-e (Crowdsourced):**
-   - Leitor de QR Code / XML / texto na aba *Minhas Notas* que atualiza preços de redes físicas sem API pública.
+1. **Camada 1 — Coleta Diária Rápida (`--mode hybrid`, seg–sáb 05h):** atualiza os itens de alto giro, cesta básica e árvores VTEX nível 2 + GPA + Tenda + HTML público.
+2. **Camada 2 — Coleta Semanal Profunda (`--mode deep`, domingo 05h):** navega VTEX nível 3 (até 80 subcategorias), paginação estendida (`max_pages = 6..10`) e seeds expandidas com pausa educada (`>= 250ms`) para maximizar EANs sem risco de bloqueio.
+3. **Camada 3 — Busca Sob Demanda (On-Demand Cache-Miss com TTL 6h):** se o usuário pesquisar ou comparar um item raro com baixa cobertura (`0` ou `1` rede no banco), o servidor consulta as lojas da cidade ao vivo em paralelo (timeout `5s`), grava no SQLite e responde em milissegundos nas consultas seguintes.
+4. **Feeds Oficiais de Afiliados (`XML / CSV / .csv.gz / .xml.gz`) & Encartes IA (Backlog P0):** suporte nativo Awin/Lomadee ([`docs/AFILIADOS-AWIN-LOMADEE.md`](docs/AFILIADOS-AWIN-LOMADEE.md)) e [`BACKLOG.md`](BACKLOG.md).
 
 ---
 
@@ -41,8 +33,11 @@ Comparador de cestas de supermercado em **Rust (`1.100.1`) + SQLite WAL/FTS5 + P
 cargo test
 cargo build --release
 
-# Coleta expandida (APIs + VTEX nivel 2 + GPA + Tenda + HTML)
+# Coleta diaria rapida (APIs + VTEX nivel 2 + GPA + Tenda + HTML)
 .\target\release\cesta-curitiba.exe crawl --city all --mode hybrid --max-pages 3
+
+# Coleta semanal profunda (VTEX nivel 3 + paginacao estendida + delay gentil)
+.\target\release\cesta-curitiba.exe crawl --city all --mode deep --max-pages 6
 
 # Cadastrar e sincronizar Feed Afiliado (.csv.gz Awin, CSV Lomadee ou Google Shopping XML)
 .\target\release\cesta-curitiba.exe feed-add --city curitiba-pr --store "Carrefour" --url "https://productdata.awin.com/.../carrefour.csv.gz"

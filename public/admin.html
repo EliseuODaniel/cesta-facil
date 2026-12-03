@@ -385,7 +385,8 @@
         <div class="row-actions" style="margin-top:0">
           <button class="btn-secondary" id="btnSyncAll">Sync Completo Agora</button>
           <button class="btn-secondary" id="btnCrawlFast">Crawl Rápido (Cidade)</button>
-          <button class="btn-secondary" id="btnCrawlFull">Crawl Categorias (Cidade)</button>
+          <button class="btn-secondary" id="btnCrawlFull">Crawl Híbrido (Cidade)</button>
+          <button class="btn-secondary" id="btnCrawlDeep">Crawl Profundo (Semanal)</button>
           <button class="btn-secondary" id="btnCepCheck">Testar Multi-CEP por Bairro</button>
         </div>
       </div>
@@ -585,8 +586,8 @@
 
       const sched = data.scheduler || {};
       document.getElementById("schedulerInfo").textContent = sched.enabled
-        ? `Scheduler ativo: sync-all diário às ${String(sched.hourLocal).padStart(2, "0")}:00 (próxima: ${sched.nextRunLocal}).`
-        : "Scheduler inativo nesta sessão (inicie com --schedule-hour 5 para sync-all diário automático).";
+        ? `3 Camadas ativas: Diário (${sched.dailyMode || "hybrid"}) às ${String(sched.hourLocal).padStart(2, "0")}:00 + Profundo (${sched.weeklyDeepDay || "Domingo"}) + Busca Sob Demanda (TTL 6h). Próxima: ${sched.nextRunLocal}.`
+        : "Scheduler inativo nesta sessão (inicie com --schedule-hour 5). Busca Sob Demanda (TTL 6h) ativa.";
 
       const llm = data.llmStatus || {};
       const llmEl = document.getElementById("llmStatusBanner");
@@ -947,19 +948,20 @@ DETERGENTE YPE 500ML | 1 | 2.99`;
         : `<p class="muted">Nenhuma divergência reportada nesta cidade ainda.</p>`;
     }
 
-    async function triggerCrawl(mode) {
+    async function triggerCrawl(mode, maxPages = 3) {
       const res = await fetch("/api/crawl", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ cityId: currentCity, mode, maxPages: 2 }),
+        body: JSON.stringify({ cityId: currentCity, mode, maxPages }),
       });
       const data = await res.json();
       if (!res.ok) alert(data.error || "Erro no crawl");
       await loadStats();
     }
 
-    document.getElementById("btnCrawlFast").addEventListener("click", () => triggerCrawl("queries"));
-    document.getElementById("btnCrawlFull").addEventListener("click", () => triggerCrawl("hybrid"));
+    document.getElementById("btnCrawlFast").addEventListener("click", () => triggerCrawl("queries", 1));
+    document.getElementById("btnCrawlFull").addEventListener("click", () => triggerCrawl("hybrid", 3));
+    document.getElementById("btnCrawlDeep").addEventListener("click", () => triggerCrawl("deep", 6));
     document.getElementById("btnCepCheck").addEventListener("click", async () => {
       const btn = document.getElementById("btnCepCheck");
       btn.disabled = true;

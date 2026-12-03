@@ -393,8 +393,8 @@ async fn main() {
         _ => {
             println!(
                 "Comandos disponiveis:
-  cesta-curitiba crawl [--city curitiba-pr|campinas-sp|all] [--mode hybrid|categories|queries] [--max-pages 2]
-  cesta-curitiba sync-all [--city all|curitiba-pr|campinas-sp] [--max-pages 2]
+  cesta-curitiba crawl [--city curitiba-pr|campinas-sp|all] [--mode hybrid|deep|categories|queries] [--max-pages 3]
+  cesta-curitiba sync-all [--city all|curitiba-pr|campinas-sp] [--max-pages 3]
   cesta-curitiba feed-add --city <id> --store <nome> --url <url> [--format auto|google_xml|csv]
   cesta-curitiba feed-sync [--city all|curitiba-pr|campinas-sp]
   cesta-curitiba flyer-add --city <id> --store <nome> --url <url>
@@ -843,5 +843,31 @@ mod tests {
         assert_eq!(rep.synced_ok, 1);
         assert_eq!(rep.items_upserted, 1);
         let _ = std::fs::remove_file(&tmp_gz);
+    }
+
+    #[test]
+    fn test_crawl_mode_deep_and_on_demand_cache() {
+        assert_eq!(CrawlMode::from_str("deep"), CrawlMode::Deep);
+        assert_eq!(CrawlMode::Deep.as_str(), "deep");
+
+        let mut cache = std::collections::HashMap::new();
+        let t0 = chrono::Utc::now();
+        assert!(crate::server::check_and_mark_on_demand(&mut cache, "curitiba-pr", "Farinha de Amendoa", t0));
+        // Mesma busca normalizada dentro de 6h deve respeitar o cache
+        assert!(!crate::server::check_and_mark_on_demand(
+            &mut cache,
+            "curitiba-pr",
+            "farinha de amêndoa",
+            t0 + chrono::Duration::minutes(30)
+        ));
+        // Em outra cidade permite busca separada
+        assert!(crate::server::check_and_mark_on_demand(&mut cache, "campinas-sp", "Farinha de Amendoa", t0));
+        // Apos 6h expira e permite atualizar
+        assert!(crate::server::check_and_mark_on_demand(
+            &mut cache,
+            "curitiba-pr",
+            "Farinha de Amendoa",
+            t0 + chrono::Duration::hours(6) + chrono::Duration::seconds(1)
+        ));
     }
 }

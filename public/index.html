@@ -1957,6 +1957,9 @@
         state.comparison = data;
         state.checklistStoreId = null;
         renderComparison();
+        if (data.onDemandEnriched && data.onDemandEnriched.productsAdded > 0) {
+          showToast(`Buscamos itens raros ao vivo (+${data.onDemandEnriched.productsAdded} ofertas)`);
+        }
         if (goToTab) switchTab("comparar");
       } catch {
         showToast("Erro de conexão ao comparar preços");
