@@ -1,0 +1,2169 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#2f7d57" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+  <title>Cesta Fácil — Compare e economize no mercado</title>
+  <style>
+    :root {
+      --bg: #faf8f4;
+      --surface: #ffffff;
+      --surface-2: #f3efe7;
+      --border: #e5dfd3;
+      --text: #1c1917;
+      --text-muted: #655f56;
+      --accent: #2f7d57;
+      --accent-hover: #246445;
+      --on-accent: #ffffff;
+      --accent-soft: #e6f3ec;
+      --amber: #9a5b13;
+      --amber-soft: #fbf1e2;
+      --blue: #1d4ed8;
+      --blue-soft: #eaf1fe;
+      --danger: #b42318;
+      --danger-soft: #feeceb;
+      --shadow-sm: 0 1px 3px rgba(28, 25, 23, 0.06);
+      --shadow-md: 0 8px 24px rgba(28, 25, 23, 0.08);
+      --radius: 14px;
+      --radius-sm: 10px;
+      --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    }
+    html[data-theme="dark"] {
+      --bg: #111214;
+      --surface: #17181c;
+      --surface-2: #202229;
+      --border: #2c2f38;
+      --text: #e8e6e1;
+      --text-muted: #9ca0ab;
+      --accent: #6ea88b;
+      --accent-hover: #82ba9e;
+      --on-accent: #0c1410;
+      --accent-soft: rgba(110, 168, 139, 0.16);
+      --amber: #eab364;
+      --amber-soft: rgba(234, 179, 100, 0.15);
+      --blue: #7ab0ff;
+      --blue-soft: rgba(122, 176, 255, 0.14);
+      --danger: #f08078;
+      --danger-soft: rgba(240, 128, 120, 0.15);
+      --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.35);
+      --shadow-md: 0 10px 28px rgba(0, 0, 0, 0.45);
+    }
+
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; }
+    body {
+      font-family: var(--font);
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.48;
+      -webkit-font-smoothing: antialiased;
+      padding-bottom: calc(88px + env(safe-area-inset-bottom));
+    }
+    .num { font-variant-numeric: tabular-nums; }
+    button, input, select, textarea { font-family: inherit; }
+    :focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        transition-duration: 0.01ms !important;
+      }
+    }
+
+    /* Top bar */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      background: var(--bg);
+      border-bottom: 1px solid var(--border);
+      backdrop-filter: blur(8px);
+    }
+    .topbar-inner {
+      max-width: 720px;
+      margin: 0 auto;
+      padding: 8px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      min-height: 56px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      text-decoration: none;
+      color: var(--text);
+      min-width: 0;
+      flex-shrink: 0;
+    }
+    .brand-icon {
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      flex-shrink: 0;
+    }
+    .brand-title {
+      font-size: 1.02rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      white-space: nowrap;
+    }
+    .top-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+    }
+    .city-pill {
+      -webkit-appearance: none;
+      appearance: none;
+      background-color: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 999px;
+      padding: 0 26px 0 12px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      height: 36px;
+      line-height: 34px;
+      white-space: nowrap;
+      cursor: pointer;
+      background-image: linear-gradient(45deg, transparent 50%, var(--text-muted) 50%),
+                        linear-gradient(135deg, var(--text-muted) 50%, transparent 50%);
+      background-position: calc(100% - 14px) 52%, calc(100% - 9px) 52%;
+      background-size: 5px 5px, 5px 5px;
+      background-repeat: no-repeat;
+    }
+    .icon-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 36px;
+      height: 36px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text-muted);
+      cursor: pointer;
+      text-decoration: none;
+      font-size: 0.92rem;
+      flex-shrink: 0;
+    }
+    .icon-btn:hover { color: var(--text); border-color: var(--text-muted); }
+    .install-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      height: 36px;
+      padding: 0 10px;
+      border-radius: 999px;
+      border: 1px solid var(--accent);
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-size: 0.78rem;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    @media (max-width: 430px) {
+      .brand-title { font-size: 0.95rem; }
+      .install-pill { display: none; }
+      .city-pill { max-width: 118px; text-overflow: ellipsis; overflow: hidden; }
+    }
+
+    /* Main container */
+    .container {
+      max-width: 720px;
+      margin: 0 auto;
+      padding: 16px 16px 24px;
+    }
+    .panel { display: none; }
+    .panel.active { display: block; }
+
+    /* Cards & typography */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+      margin-bottom: 14px;
+      box-shadow: var(--shadow-sm);
+    }
+    .card-muted {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 13px 15px;
+      margin-bottom: 14px;
+    }
+    h2 {
+      margin: 0 0 6px;
+      font-size: 1.15rem;
+      letter-spacing: -0.015em;
+    }
+    h3 {
+      margin: 0 0 8px;
+      font-size: 0.96rem;
+      font-weight: 650;
+    }
+    .sub {
+      margin: 0;
+      color: var(--text-muted);
+      font-size: 0.88rem;
+    }
+
+    /* Guided 3-step banner */
+    .steps-strip {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 14px;
+      padding: 11px 14px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+    }
+    .steps-flow {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px 12px;
+      font-size: 0.82rem;
+      color: var(--text-muted);
+    }
+    .steps-flow span strong { color: var(--text); }
+    .coverage-note {
+      font-size: 0.78rem;
+      color: var(--accent);
+      font-weight: 600;
+      background: var(--accent-soft);
+      padding: 3px 9px;
+      border-radius: 999px;
+    }
+
+    /* Search / Add input + Autocomplete */
+    .add-box {
+      position: relative;
+      display: flex;
+      gap: 8px;
+      margin-top: 10px;
+    }
+    .add-input {
+      flex: 1;
+      min-width: 0;
+      height: 48px;
+      padding: 0 14px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      font-size: 0.96rem;
+    }
+    .add-input::placeholder { color: var(--text-muted); }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      min-height: 48px;
+      padding: 0 16px;
+      border-radius: var(--radius-sm);
+      border: 1px solid transparent;
+      font-size: 0.92rem;
+      font-weight: 650;
+      cursor: pointer;
+      text-decoration: none;
+      transition: background-color 0.15s ease, border-color 0.15s ease;
+    }
+    .btn-primary {
+      background: var(--accent);
+      color: var(--on-accent);
+    }
+    .btn-primary:hover { background: var(--accent-hover); }
+    .btn-primary:disabled { opacity: 0.6; cursor: not-allowed; }
+    .btn-secondary {
+      background: var(--surface-2);
+      color: var(--text);
+      border-color: var(--border);
+      min-height: 42px;
+      padding: 0 13px;
+      font-size: 0.85rem;
+      font-weight: 600;
+    }
+    .btn-secondary:hover { border-color: var(--text-muted); }
+    .btn-ghost {
+      background: transparent;
+      color: var(--text-muted);
+      min-height: 38px;
+      padding: 0 10px;
+      font-size: 0.84rem;
+      font-weight: 600;
+    }
+    .btn-ghost:hover { color: var(--text); background: var(--surface-2); }
+    .btn-block { width: 100%; }
+
+    .suggest-menu {
+      position: absolute;
+      top: calc(100% + 6px);
+      left: 0;
+      right: 0;
+      z-index: 25;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      box-shadow: var(--shadow-md);
+      overflow: hidden;
+      display: none;
+    }
+    .suggest-menu.open { display: block; }
+    .suggest-item {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 11px 14px;
+      background: transparent;
+      border: 0;
+      border-bottom: 1px solid var(--border);
+      color: var(--text);
+      text-align: left;
+      cursor: pointer;
+      font-size: 0.9rem;
+    }
+    .suggest-item:last-child { border-bottom: 0; }
+    .suggest-item:hover { background: var(--surface-2); }
+    .suggest-price {
+      color: var(--accent);
+      font-weight: 650;
+      font-size: 0.82rem;
+      white-space: nowrap;
+    }
+
+    /* Basket list rows */
+    .basket-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 8px;
+    }
+    .basket-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+    }
+    .basket-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 0;
+      border-bottom: 1px solid var(--border);
+    }
+    .basket-row:last-child { border-bottom: 0; }
+    .basket-name {
+      flex: 1;
+      min-width: 0;
+      font-size: 0.95rem;
+      font-weight: 550;
+      word-break: break-word;
+    }
+    .qty-box {
+      display: inline-flex;
+      align-items: center;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 2px;
+      flex-shrink: 0;
+    }
+    .qty-btn {
+      width: 36px;
+      height: 36px;
+      border-radius: 999px;
+      border: 0;
+      background: transparent;
+      color: var(--text);
+      font-size: 1.05rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .qty-btn:hover { background: var(--surface); }
+    .qty-val {
+      min-width: 24px;
+      text-align: center;
+      font-size: 0.88rem;
+      font-weight: 650;
+    }
+    .del-btn {
+      width: 38px;
+      height: 38px;
+      border-radius: 999px;
+      border: 0;
+      background: transparent;
+      color: var(--text-muted);
+      font-size: 1.1rem;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .del-btn:hover { background: var(--danger-soft); color: var(--danger); }
+
+    /* Chips */
+    .chips-wrap {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 10px;
+    }
+    .chip {
+      min-height: 36px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      font-size: 0.82rem;
+      font-weight: 550;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .chip:hover { border-color: var(--accent); color: var(--accent); }
+
+    .secondary-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 12px;
+      padding-top: 12px;
+      border-top: 1px solid var(--border);
+    }
+
+    .sticky-cta-wrap {
+      margin-top: 14px;
+    }
+
+    /* Tab 2: Comparison */
+    .segment {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      background: var(--surface-2);
+      padding: 4px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      margin-bottom: 14px;
+    }
+    .seg-btn {
+      min-height: 40px;
+      border: 0;
+      border-radius: 8px;
+      background: transparent;
+      color: var(--text-muted);
+      font-size: 0.84rem;
+      font-weight: 600;
+      cursor: pointer;
+      padding: 6px 10px;
+    }
+    .seg-btn.active {
+      background: var(--surface);
+      color: var(--text);
+      box-shadow: var(--shadow-sm);
+    }
+
+    .winner-card {
+      background: var(--surface);
+      border: 2px solid var(--accent);
+      border-radius: var(--radius);
+      padding: 18px;
+      margin-bottom: 14px;
+      box-shadow: var(--shadow-sm);
+    }
+    .winner-eyebrow {
+      display: inline-block;
+      font-size: 0.76rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--accent);
+      background: var(--accent-soft);
+      padding: 4px 10px;
+      border-radius: 999px;
+      margin-bottom: 8px;
+    }
+    .winner-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px 14px;
+    }
+    .winner-name {
+      font-size: 1.3rem;
+      font-weight: 750;
+      letter-spacing: -0.02em;
+    }
+    .winner-total {
+      font-size: 1.75rem;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+    }
+    .winner-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px 14px;
+      margin: 10px 0 14px;
+      font-size: 0.88rem;
+      color: var(--text-muted);
+    }
+    .savings-pill {
+      color: var(--accent);
+      font-weight: 700;
+    }
+    .coupon-note {
+      font-size: 0.82rem;
+      color: var(--amber);
+      background: var(--amber-soft);
+      padding: 7px 10px;
+      border-radius: 8px;
+      margin-bottom: 12px;
+    }
+
+    .split-card {
+      border-left: 4px solid var(--blue);
+    }
+    .split-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px solid var(--border);
+      font-size: 0.84rem;
+      color: var(--text-muted);
+    }
+
+    /* Store accordion cards */
+    .store-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      margin-bottom: 10px;
+      overflow: hidden;
+    }
+    .store-summary {
+      width: 100%;
+      background: transparent;
+      border: 0;
+      padding: 14px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      cursor: pointer;
+      color: var(--text);
+      text-align: left;
+    }
+    .store-summary:hover { background: var(--surface-2); }
+    .store-left { min-width: 0; }
+    .store-title-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 700;
+      font-size: 0.98rem;
+    }
+    .rank-num {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 26px;
+      height: 24px;
+      padding: 0 7px;
+      border-radius: 999px;
+      background: var(--surface-2);
+      font-size: 0.78rem;
+      color: var(--text-muted);
+    }
+    .store-card.is-first .rank-num {
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+    .store-cov {
+      font-size: 0.82rem;
+      color: var(--text-muted);
+      margin-top: 3px;
+    }
+    .store-right {
+      text-align: right;
+      flex-shrink: 0;
+    }
+    .store-price {
+      font-size: 1.05rem;
+      font-weight: 750;
+    }
+    .store-diff {
+      font-size: 0.78rem;
+      color: var(--text-muted);
+    }
+    .store-details {
+      display: none;
+      border-top: 1px solid var(--border);
+      padding: 12px 16px 14px;
+      background: var(--bg);
+    }
+    .store-card.open .store-details { display: block; }
+    .offer-row {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 9px 0;
+      border-bottom: 1px solid var(--border);
+      font-size: 0.88rem;
+    }
+    .offer-row:last-child { border-bottom: 0; }
+    .offer-main { min-width: 0; flex: 1; }
+    .offer-query { font-weight: 650; }
+    .offer-prod { color: var(--text-muted); font-size: 0.8rem; margin-top: 2px; }
+    .offer-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 4px;
+      font-size: 0.76rem;
+    }
+    .offer-links a { color: var(--accent); text-decoration: none; font-weight: 600; }
+    .offer-links a:hover { text-decoration: underline; }
+    .report-trigger {
+      background: transparent;
+      border: 0;
+      padding: 0;
+      color: var(--text-muted);
+      font-size: 0.76rem;
+      cursor: pointer;
+      text-decoration: underline;
+    }
+    .offer-price-col {
+      text-align: right;
+      flex-shrink: 0;
+    }
+    .offer-price { font-weight: 700; }
+    .offer-unit { font-size: 0.75rem; color: var(--text-muted); }
+
+    /* In-store Checklist */
+    .checklist-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .progress-track {
+      width: 100%;
+      height: 8px;
+      border-radius: 999px;
+      background: var(--surface-2);
+      overflow: hidden;
+      margin: 10px 0;
+    }
+    .progress-fill {
+      height: 100%;
+      background: var(--accent);
+      transition: width 0.2s ease;
+    }
+    .check-item {
+      width: 100%;
+      min-height: 58px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 14px;
+      margin-bottom: 8px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      cursor: pointer;
+      text-align: left;
+      color: var(--text);
+    }
+    .check-item.done {
+      opacity: 0.56;
+      background: var(--surface-2);
+    }
+    .check-item.done .check-title { text-decoration: line-through; }
+    .check-box {
+      width: 24px;
+      height: 24px;
+      border-radius: 7px;
+      border: 2px solid var(--border);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      font-weight: 800;
+      font-size: 0.88rem;
+    }
+    .check-item.done .check-box {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: var(--on-accent);
+    }
+
+    /* Tab 3: Receipts */
+    .kpi-row {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    @media (max-width: 520px) { .kpi-row { grid-template-columns: 1fr; } }
+    .kpi-box {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 12px 14px;
+    }
+    .kpi-label { font-size: 0.78rem; color: var(--text-muted); }
+    .kpi-val { font-size: 1.25rem; font-weight: 750; margin-top: 3px; }
+    .field {
+      width: 100%;
+      padding: 11px 13px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      font-size: 0.92rem;
+      margin-top: 6px;
+    }
+    textarea.field { min-height: 92px; resize: vertical; }
+    .field-label {
+      display: block;
+      font-size: 0.84rem;
+      font-weight: 600;
+      margin-top: 12px;
+      color: var(--text);
+    }
+    video#qrVideo {
+      width: 100%;
+      max-height: 240px;
+      border-radius: var(--radius-sm);
+      background: #000;
+      margin-top: 10px;
+      display: none;
+    }
+
+    /* Bottom Navigation */
+    .bottom-nav {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 40;
+      background: var(--surface);
+      border-top: 1px solid var(--border);
+      padding-bottom: env(safe-area-inset-bottom);
+      box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.05);
+    }
+    .bottom-nav-inner {
+      max-width: 720px;
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+    }
+    .nav-btn {
+      min-height: 58px;
+      border: 0;
+      background: transparent;
+      color: var(--text-muted);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      font-size: 0.76rem;
+      font-weight: 600;
+      cursor: pointer;
+      padding: 6px 4px;
+    }
+    .nav-btn svg { width: 22px; height: 22px; }
+    .nav-btn.active { color: var(--accent); }
+
+    /* Modal & Toast */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 60;
+      background: rgba(17, 18, 20, 0.55);
+      display: none;
+      align-items: flex-end;
+      justify-content: center;
+      padding: 16px;
+    }
+    @media (min-width: 600px) {
+      .modal-backdrop { align-items: center; }
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal-card {
+      width: 100%;
+      max-width: 480px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px;
+      box-shadow: var(--shadow-md);
+      max-height: 88vh;
+      overflow-y: auto;
+    }
+    .modal-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+    .toast {
+      position: fixed;
+      left: 50%;
+      bottom: calc(74px + env(safe-area-inset-bottom));
+      transform: translateX(-50%);
+      z-index: 70;
+      background: var(--text);
+      color: var(--bg);
+      padding: 10px 16px;
+      border-radius: 999px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      box-shadow: var(--shadow-md);
+      display: none;
+      max-width: 90vw;
+      text-align: center;
+    }
+    .toast.show { display: block; }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a href="/" class="brand">
+        <img src="/icon.svg" alt="" class="brand-icon" />
+        <span class="brand-title">Cesta Fácil</span>
+      </a>
+      <div class="top-actions">
+        <select id="citySelect" class="city-pill" aria-label="Escolher cidade">
+          <option value="curitiba-pr">Curitiba</option>
+          <option value="campinas-sp">Campinas</option>
+        </select>
+        <button id="installBtn" class="install-pill" type="button" title="Instalar no celular">Instalar</button>
+        <button id="themeToggle" class="icon-btn" type="button" aria-label="Alternar tema claro ou escuro" title="Alternar tema">🌙</button>
+        <a href="/admin" class="icon-btn" aria-label="Painel técnico e B2B" title="Painel técnico e B2B">⚙</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- ABA 1: MINHA LISTA -->
+    <section id="panel-lista" class="panel active" aria-labelledby="nav-lista">
+      <div class="steps-strip">
+        <div class="steps-flow">
+          <span><strong>1.</strong> Monte sua lista</span>
+          <span>·</span>
+          <span><strong>2.</strong> Compare mercados</span>
+          <span>·</span>
+          <span><strong>3.</strong> Economize na loja</span>
+        </div>
+        <span id="coverageBadge" class="coverage-note">Pesquisando preços…</span>
+      </div>
+
+      <div class="card">
+        <h2>O que você precisa comprar?</h2>
+        <p class="sub">Digite um item por vez ou escolha abaixo os mais comprados.</p>
+        <form id="addForm" class="add-box" autocomplete="off">
+          <input id="itemInput" class="add-input" type="text" placeholder="Ex: arroz 5kg, leite integral, café..." aria-label="Nome do produto" />
+          <button class="btn btn-primary" type="submit">Adicionar</button>
+          <div id="suggestMenu" class="suggest-menu" role="listbox" aria-label="Sugestões de produtos"></div>
+        </form>
+
+        <div class="chips-wrap" aria-label="Itens mais comprados">
+          <button type="button" class="chip quick-chip" data-item="Arroz 5kg">+ Arroz 5kg</button>
+          <button type="button" class="chip quick-chip" data-item="Feijão 1kg">+ Feijão 1kg</button>
+          <button type="button" class="chip quick-chip" data-item="Leite 1L">+ Leite 1L</button>
+          <button type="button" class="chip quick-chip" data-item="Café 500g">+ Café 500g</button>
+          <button type="button" class="chip quick-chip" data-item="Óleo 900ml">+ Óleo 900ml</button>
+          <button type="button" class="chip quick-chip" data-item="Açúcar 1kg">+ Açúcar 1kg</button>
+          <button type="button" class="chip quick-chip" data-item="Macarrão 500g">+ Macarrão</button>
+          <button type="button" class="chip quick-chip" data-item="Molho de tomate">+ Molho de tomate</button>
+          <button type="button" class="chip quick-chip" data-item="Ovos 12un">+ Ovos 12un</button>
+          <button type="button" class="chip quick-chip" data-item="Peito de frango 1kg">+ Frango</button>
+          <button type="button" class="chip quick-chip" data-item="Detergente 500ml">+ Detergente</button>
+          <button type="button" class="chip quick-chip" data-item="Papel higiênico 12 rolos">+ Papel higiênico</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="basket-header">
+          <h3 id="basketTitle" style="margin:0;">Sua lista (0 itens)</h3>
+          <button id="clearListBtn" type="button" class="btn-ghost">Limpar tudo</button>
+        </div>
+        <ul id="basketList" class="basket-list"></ul>
+        <p id="emptyListMsg" class="sub" style="display:none;padding:12px 0;">
+          Sua lista está vazia. Adicione produtos acima ou carregue uma lista pronta.
+        </p>
+
+        <div class="secondary-bar">
+          <button id="openWaBtn" type="button" class="btn btn-secondary">Colar lista do WhatsApp</button>
+          <button id="openPresetsBtn" type="button" class="btn btn-secondary">Listas prontas</button>
+          <button id="saveCurrentListBtn" type="button" class="btn btn-secondary">Salvar esta lista</button>
+        </div>
+      </div>
+
+      <div class="sticky-cta-wrap">
+        <button id="compareNowBtn" type="button" class="btn btn-primary btn-block">
+          Ver onde sai mais barato →
+        </button>
+      </div>
+    </section>
+
+    <!-- ABA 2: ONDE COMPRAR -->
+    <section id="panel-comparar" class="panel" aria-labelledby="nav-comparar">
+      <div id="compareNormalView">
+        <div class="segment" role="tablist" aria-label="Modo de comparação">
+          <button id="modeEquivBtn" type="button" class="seg-btn active" role="tab" aria-selected="true">Qualquer marca (mais barato)</button>
+          <button id="modeExactBtn" type="button" class="seg-btn" role="tab" aria-selected="false">Mesma marca</button>
+        </div>
+
+        <div id="compareEmptyState" class="card" style="display:none;text-align:center;padding:28px 18px;">
+          <h2>Nenhuma comparação feita ainda</h2>
+          <p class="sub" style="margin-bottom:14px;">Monte sua lista na primeira aba e toque em “Ver onde sai mais barato”.</p>
+          <button id="goToListBtn" type="button" class="btn btn-primary">Ir para minha lista</button>
+        </div>
+
+        <div id="compareResultsWrap" style="display:none;">
+          <div id="winnerCard" class="winner-card"></div>
+
+          <div id="splitCard" class="card split-card"></div>
+
+          <div style="display:flex;align-items:center;justify-content:space-between;margin:14px 2px 10px;">
+            <h3 style="margin:0;">Todos os mercados comparados</h3>
+            <span class="sub" style="font-size:0.8rem;">Toque para ver itens</span>
+          </div>
+          <div id="storeRankList"></div>
+        </div>
+      </div>
+
+      <!-- MODO CHECKLIST NO MERCADO -->
+      <div id="checklistView" style="display:none;">
+        <div class="checklist-bar">
+          <button id="exitChecklistBtn" type="button" class="btn btn-secondary">← Voltar à comparação</button>
+          <strong id="checklistStoreName" style="font-size:0.98rem;"></strong>
+        </div>
+
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;">
+            <span id="checklistProgressLabel" style="font-weight:700;">0 de 0 no carrinho</span>
+            <span id="checklistCartTotal" class="num" style="color:var(--accent);font-weight:750;">R$ 0,00 no carrinho</span>
+          </div>
+          <div class="progress-track"><div id="checklistFill" class="progress-fill" style="width:0%;"></div></div>
+          <div id="checklistRemainingLabel" class="sub" style="font-size:0.82rem;"></div>
+        </div>
+
+        <div id="checklistItems"></div>
+      </div>
+    </section>
+
+    <!-- ABA 3: MINHAS NOTAS -->
+    <section id="panel-notas" class="panel" aria-labelledby="nav-notas">
+      <div class="kpi-row">
+        <div class="kpi-box">
+          <div class="kpi-label">Total gasto nas notas</div>
+          <div id="kpiSpent" class="kpi-val num">R$ 0,00</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-label">Notas salvas</div>
+          <div id="kpiReceipts" class="kpi-val num">0</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-label">Itens registrados</div>
+          <div id="kpiItems" class="kpi-val num">0</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Conferir nota fiscal (cupom)</h2>
+        <p class="sub">Guarde seus gastos do supermercado e veja se dava para pagar menos na mesma compra.</p>
+
+        <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;">
+          <button id="scanQrBtn" type="button" class="btn btn-primary" style="flex:1;min-width:210px;">
+            Escanear QR Code da nota
+          </button>
+          <button id="demoReceiptBtn" type="button" class="btn btn-secondary">
+            Testar com nota de exemplo
+          </button>
+        </div>
+
+        <video id="qrVideo" playsinline muted></video>
+        <div id="qrStatus" class="sub" style="margin-top:8px;"></div>
+
+        <label class="field-label" for="nfceStoreInput">Nome do mercado (opcional)</label>
+        <input id="nfceStoreInput" class="field" type="text" placeholder="Ex: Condor, Dalben, Enxuto, Atacadão..." />
+
+        <label class="field-label" for="nfcePasteInput">Ou cole aqui o link do QR Code / texto da nota</label>
+        <textarea id="nfcePasteInput" class="field" placeholder="Cole o link da nota fiscal ou linhas no formato:&#10;Arroz Branco 5kg 27,90&#10;Leite Integral 1L 4,59"></textarea>
+
+        <div style="margin-top:12px;">
+          <button id="analyzeReceiptBtn" type="button" class="btn btn-primary btn-block">Analisar nota</button>
+        </div>
+      </div>
+
+      <div id="receiptResultCard" class="card" style="display:none;"></div>
+
+      <div class="card">
+        <h3>Notas salvas</h3>
+        <div id="receiptHistoryWrap" class="sub">Nenhuma nota registrada nesta cidade ainda.</div>
+      </div>
+    </section>
+  </main>
+
+  <!-- NAVEGAÇÃO INFERIOR -->
+  <nav class="bottom-nav" aria-label="Navegação principal">
+    <div class="bottom-nav-inner">
+      <button id="nav-lista" class="nav-btn active" type="button" data-tab="lista">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/>
+          <rect x="9" y="3" width="6" height="4" rx="1"/>
+          <path d="M9 12h6M9 16h6"/>
+        </svg>
+        <span>Lista</span>
+      </button>
+      <button id="nav-comparar" class="nav-btn" type="button" data-tab="comparar">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M3 9l1-4h16l1 4"/><path d="M5 9v11h14V9"/><path d="M9 20v-6h6v6"/>
+        </svg>
+        <span>Onde Comprar</span>
+      </button>
+      <button id="nav-notas" class="nav-btn" type="button" data-tab="notas">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M4 3h16v18l-3-2-2 2-3-2-3 2-2-2-3 2V3z"/>
+          <path d="M8 8h8M8 12h8M8 16h5"/>
+        </svg>
+        <span>Minhas Notas</span>
+      </button>
+    </div>
+  </nav>
+
+  <!-- MODAL WHATSAPP -->
+  <div id="waModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="waModalTitle">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="waModalTitle" style="margin:0;">Colar lista do WhatsApp</h3>
+        <button type="button" class="btn-ghost modal-close" data-close="waModal">✕</button>
+      </div>
+      <p class="sub">Cole sua mensagem com 1 item por linha (pode ter emojis ou quantidades como “2x leite”).</p>
+      <textarea id="waText" class="field" placeholder="- 2x arroz 5kg&#10;- feijão carioca 1kg&#10;- 4 leite integral 1L&#10;- café 500g"></textarea>
+      <div style="display:flex;gap:8px;margin-top:12px;">
+        <button id="waReplaceBtn" type="button" class="btn btn-primary" style="flex:1;">Substituir lista</button>
+        <button id="waAppendBtn" type="button" class="btn btn-secondary" style="flex:1;">Somar na atual</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL LISTAS PRONTAS -->
+  <div id="presetsModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="presetsModalTitle">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="presetsModalTitle" style="margin:0;">Listas prontas</h3>
+        <button type="button" class="btn-ghost modal-close" data-close="presetsModal">✕</button>
+      </div>
+      <p class="sub">Escolha uma base pronta ou uma lista que você salvou.</p>
+      <div style="display:grid;gap:8px;margin-top:12px;">
+        <button type="button" class="btn btn-secondary preset-pick" data-preset="semana" style="justify-content:flex-start;">Compra da Semana (10 itens básicos)</button>
+        <button type="button" class="btn btn-secondary preset-pick" data-preset="cesta" style="justify-content:flex-start;">Cesta Básica Essencial (7 itens)</button>
+        <button type="button" class="btn btn-secondary preset-pick" data-preset="limpeza" style="justify-content:flex-start;">Higiene e Limpeza (6 itens)</button>
+      </div>
+      <div id="userSavedPresets" style="margin-top:14px;"></div>
+    </div>
+  </div>
+
+  <!-- MODAL REPORTAR PREÇO -->
+  <div id="reportModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="reportModalTitle">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="reportModalTitle" style="margin:0;">Avisar preço diferente na loja</h3>
+        <button type="button" class="btn-ghost modal-close" data-close="reportModal">✕</button>
+      </div>
+      <p id="reportItemDesc" class="sub"></p>
+      <label class="field-label" for="reportShelfInput">Qual preço você viu na prateleira? (R$)</label>
+      <input id="reportShelfInput" class="field num" type="text" inputmode="decimal" placeholder="Ex: 24,90" />
+      <label class="field-label" for="reportNoteInput">Observação (opcional)</label>
+      <input id="reportNoteInput" class="field" type="text" placeholder="Ex: preço clube ou oferta de hoje" />
+      <button id="submitReportBtn" type="button" class="btn btn-primary btn-block" style="margin-top:14px;">Enviar aviso</button>
+    </div>
+  </div>
+
+  <!-- MODAL INSTALAR PWA -->
+  <div id="installModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="installModalTitle">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="installModalTitle" style="margin:0;">Instalar Cesta Fácil no celular</h3>
+        <button type="button" class="btn-ghost modal-close" data-close="installModal">✕</button>
+      </div>
+      <p class="sub" style="margin-bottom:10px;">Use como um aplicativo na sua tela inicial, sem precisar baixar nada da loja:</p>
+      <div class="card-muted" style="margin-bottom:8px;">
+        <strong>Android (Chrome / Edge):</strong>
+        <p class="sub">Toque no menu <strong>⋮</strong> do navegador e escolha <strong>“Instalar aplicativo”</strong> ou <strong>“Adicionar à tela inicial”</strong>.</p>
+      </div>
+      <div class="card-muted" style="margin-bottom:0;">
+        <strong>iPhone / iPad (Safari):</strong>
+        <p class="sub">Toque no ícone <strong>Compartilhar (□↑)</strong> na barra inferior e escolha <strong>“Adicionar à Tela de Início”</strong>.</p>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    const API_BASE = window.CESTA_API_BASE || "";
+    const apiUrl = (path) => `${API_BASE}${path}`;
+
+    const PRESETS = {
+      semana: [
+        { name: "Arroz branco 5kg", qty: 1 },
+        { name: "Feijão carioca 1kg", qty: 1 },
+        { name: "Óleo de soja 900ml", qty: 1 },
+        { name: "Café torrado e moído 500g", qty: 1 },
+        { name: "Leite integral 1L", qty: 4 },
+        { name: "Açúcar refinado 1kg", qty: 1 },
+        { name: "Macarrão espaguete 500g", qty: 2 },
+        { name: "Molho de tomate 300g", qty: 2 },
+        { name: "Detergente líquido 500ml", qty: 2 },
+        { name: "Papel higiênico 12 rolos", qty: 1 },
+      ],
+      cesta: [
+        { name: "Arroz 5kg", qty: 1 },
+        { name: "Feijão 1kg", qty: 2 },
+        { name: "Óleo de soja 900ml", qty: 1 },
+        { name: "Café 500g", qty: 1 },
+        { name: "Açúcar 1kg", qty: 1 },
+        { name: "Leite integral 1L", qty: 4 },
+        { name: "Farinha de trigo 1kg", qty: 1 },
+      ],
+      limpeza: [
+        { name: "Sabão em pó 1,6kg", qty: 1 },
+        { name: "Detergente 500ml", qty: 3 },
+        { name: "Água sanitária 2L", qty: 1 },
+        { name: "Desinfetante 2L", qty: 1 },
+        { name: "Papel higiênico 12 rolos", qty: 1 },
+        { name: "Creme dental 90g", qty: 2 },
+      ],
+    };
+
+    const state = {
+      city: localStorage.getItem("cesta_city") || "curitiba-pr",
+      mode: localStorage.getItem("cesta_mode") || "equivalente",
+      transportReais: Number(localStorage.getItem("cesta_transport") || "12"),
+      basket: [],
+      comparison: null,
+      checklistStoreId: null,
+      checkedMap: {},
+      deferredInstallPrompt: null,
+      reportTarget: null,
+      suggestTimer: null,
+      qrStream: null,
+    };
+
+    const brl = (cents) =>
+      typeof cents === "number" && Number.isFinite(cents)
+        ? (cents / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" })
+        : "—";
+
+    const esc = (s) =>
+      String(s ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.classList.add("show");
+      clearTimeout(el._t);
+      el._t = setTimeout(() => el.classList.remove("show"), 2600);
+    }
+
+    /* Tema claro/escuro */
+    function applyTheme(theme) {
+      const html = document.documentElement;
+      const btn = document.getElementById("themeToggle");
+      if (theme === "dark") {
+        html.setAttribute("data-theme", "dark");
+        btn.textContent = "☀️";
+        document.querySelector('meta[name="theme-color"]').setAttribute("content", "#111214");
+      } else {
+        html.removeAttribute("data-theme");
+        btn.textContent = "🌙";
+        document.querySelector('meta[name="theme-color"]').setAttribute("content", "#2f7d57");
+      }
+      localStorage.setItem("cesta_theme", theme);
+    }
+    applyTheme(localStorage.getItem("cesta_theme") || "light");
+    document.getElementById("themeToggle").addEventListener("click", () => {
+      const isDark = document.documentElement.getAttribute("data-theme") === "dark";
+      applyTheme(isDark ? "light" : "dark");
+    });
+
+    /* PWA Install */
+    window.addEventListener("beforeinstallprompt", (e) => {
+      e.preventDefault();
+      state.deferredInstallPrompt = e;
+    });
+    document.getElementById("installBtn").addEventListener("click", async () => {
+      if (state.deferredInstallPrompt) {
+        state.deferredInstallPrompt.prompt();
+        const choice = await state.deferredInstallPrompt.userChoice;
+        state.deferredInstallPrompt = null;
+        if (choice?.outcome === "accepted") showToast("Aplicativo instalado!");
+      } else {
+        openModal("installModal");
+      }
+    });
+
+    /* Modais */
+    function openModal(id) {
+      document.getElementById(id).classList.add("open");
+    }
+    function closeModal(id) {
+      document.getElementById(id).classList.remove("open");
+    }
+    document.querySelectorAll(".modal-close").forEach((btn) => {
+      btn.addEventListener("click", () => closeModal(btn.dataset.close));
+    });
+    document.querySelectorAll(".modal-backdrop").forEach((bd) => {
+      bd.addEventListener("click", (e) => {
+        if (e.target === bd) bd.classList.remove("open");
+      });
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        document.querySelectorAll(".modal-backdrop.open").forEach((m) => m.classList.remove("open"));
+        closeSuggest();
+      }
+    });
+
+    /* Navegação por abas */
+    function switchTab(tabName) {
+      document.querySelectorAll(".panel").forEach((p) => p.classList.remove("active"));
+      document.querySelectorAll(".nav-btn").forEach((b) => b.classList.remove("active"));
+      document.getElementById(`panel-${tabName}`).classList.add("active");
+      document.getElementById(`nav-${tabName}`).classList.add("active");
+      if (tabName === "notas") loadReceipts();
+      window.scrollTo({ top: 0, behavior: "auto" });
+    }
+    document.querySelectorAll(".nav-btn").forEach((btn) => {
+      btn.addEventListener("click", () => switchTab(btn.dataset.tab));
+    });
+    document.getElementById("goToListBtn").addEventListener("click", () => switchTab("lista"));
+
+    /* Persistência da lista por cidade */
+    function listStorageKey() {
+      return `cesta_consumer_list_v1_${state.city}`;
+    }
+    function checkedStorageKey() {
+      return `cesta_consumer_checked_v1_${state.city}`;
+    }
+    function loadBasketFromStorage() {
+      try {
+        const raw = localStorage.getItem(listStorageKey());
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) {
+            state.basket = parsed.filter((x) => x && typeof x.name === "string" && x.name.trim());
+          }
+        } else {
+          state.basket = PRESETS.cesta.map((x) => ({ ...x }));
+          saveBasketToStorage();
+        }
+        state.checkedMap = JSON.parse(localStorage.getItem(checkedStorageKey()) || "{}") || {};
+      } catch {
+        state.basket = PRESETS.cesta.map((x) => ({ ...x }));
+        state.checkedMap = {};
+      }
+      renderBasket();
+    }
+    function saveBasketToStorage() {
+      localStorage.setItem(listStorageKey(), JSON.stringify(state.basket));
+    }
+
+    function addItemToBasket(rawName, qty = 1) {
+      const clean = String(rawName || "").trim();
+      if (!clean) return;
+      const existing = state.basket.find((i) => i.name.toLowerCase() === clean.toLowerCase());
+      if (existing) {
+        existing.qty = Math.min(30, existing.qty + qty);
+      } else {
+        state.basket.push({ name: clean, qty: Math.max(1, Math.min(30, qty)) });
+      }
+      saveBasketToStorage();
+      renderBasket();
+    }
+
+    function renderBasket() {
+      const listEl = document.getElementById("basketList");
+      const emptyEl = document.getElementById("emptyListMsg");
+      const count = state.basket.length;
+      document.getElementById("basketTitle").textContent =
+        count === 1 ? "Sua lista (1 item)" : `Sua lista (${count} itens)`;
+      const ctaBtn = document.getElementById("compareNowBtn");
+      ctaBtn.textContent =
+        count > 0
+          ? `Ver onde sai mais barato (${count} ${count === 1 ? "item" : "itens"}) →`
+          : "Adicione itens para comparar";
+      ctaBtn.disabled = count === 0;
+
+      if (count === 0) {
+        listEl.innerHTML = "";
+        emptyEl.style.display = "block";
+        return;
+      }
+      emptyEl.style.display = "none";
+      listEl.innerHTML = state.basket
+        .map(
+          (item, idx) => `
+          <li class="basket-row">
+            <span class="basket-name">${esc(item.name)}</span>
+            <div class="qty-box" aria-label="Quantidade de ${esc(item.name)}">
+              <button type="button" class="qty-btn qty-dec" data-idx="${idx}" aria-label="Diminuir">−</button>
+              <span class="qty-val num">${item.qty}</span>
+              <button type="button" class="qty-btn qty-inc" data-idx="${idx}" aria-label="Aumentar">+</button>
+            </div>
+            <button type="button" class="del-btn" data-idx="${idx}" aria-label="Remover ${esc(item.name)}">×</button>
+          </li>`,
+        )
+        .join("");
+
+      listEl.querySelectorAll(".qty-dec").forEach((b) => {
+        b.addEventListener("click", () => {
+          const i = Number(b.dataset.idx);
+          if (state.basket[i].qty > 1) {
+            state.basket[i].qty -= 1;
+          } else {
+            state.basket.splice(i, 1);
+          }
+          saveBasketToStorage();
+          renderBasket();
+        });
+      });
+      listEl.querySelectorAll(".qty-inc").forEach((b) => {
+        b.addEventListener("click", () => {
+          const i = Number(b.dataset.idx);
+          state.basket[i].qty = Math.min(30, state.basket[i].qty + 1);
+          saveBasketToStorage();
+          renderBasket();
+        });
+      });
+      listEl.querySelectorAll(".del-btn").forEach((b) => {
+        b.addEventListener("click", () => {
+          state.basket.splice(Number(b.dataset.idx), 1);
+          saveBasketToStorage();
+          renderBasket();
+        });
+      });
+    }
+
+    /* Autocomplete */
+    const itemInput = document.getElementById("itemInput");
+    const suggestMenu = document.getElementById("suggestMenu");
+    function closeSuggest() {
+      suggestMenu.classList.remove("open");
+      suggestMenu.innerHTML = "";
+    }
+    itemInput.addEventListener("input", () => {
+      clearTimeout(state.suggestTimer);
+      const q = itemInput.value.trim();
+      if (q.length < 2) {
+        closeSuggest();
+        return;
+      }
+      state.suggestTimer = setTimeout(async () => {
+        try {
+          const res = await fetch(
+            apiUrl(`/api/suggest?city=${encodeURIComponent(state.city)}&q=${encodeURIComponent(q)}&limit=6`),
+          );
+          if (!res.ok) return;
+          const data = await res.json();
+          const list = data.suggestions || [];
+          if (!list.length || document.activeElement !== itemInput) {
+            closeSuggest();
+            return;
+          }
+          suggestMenu.innerHTML = list
+            .map(
+              (s) => `
+              <button type="button" class="suggest-item" data-val="${esc(s.label)}">
+                <span>${esc(s.label)}</span>
+                <span class="suggest-price num">a partir de ${brl(s.minPriceCents)}</span>
+              </button>`,
+            )
+            .join("");
+          suggestMenu.classList.add("open");
+          suggestMenu.querySelectorAll(".suggest-item").forEach((btn) => {
+            btn.addEventListener("click", () => {
+              addItemToBasket(btn.dataset.val, 1);
+              itemInput.value = "";
+              closeSuggest();
+              showToast("Item adicionado na lista");
+            });
+          });
+        } catch {
+          closeSuggest();
+        }
+      }, 220);
+    });
+    document.addEventListener("click", (e) => {
+      if (!e.target.closest("#addForm")) closeSuggest();
+    });
+
+    document.getElementById("addForm").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const val = itemInput.value.trim();
+      if (!val) return;
+      addItemToBasket(val, 1);
+      itemInput.value = "";
+      closeSuggest();
+    });
+
+    document.querySelectorAll(".quick-chip").forEach((chip) => {
+      chip.addEventListener("click", () => {
+        addItemToBasket(chip.dataset.item, 1);
+        showToast(`${chip.dataset.item} adicionado`);
+      });
+    });
+
+    document.getElementById("clearListBtn").addEventListener("click", () => {
+      state.basket = [];
+      saveBasketToStorage();
+      renderBasket();
+      showToast("Lista limpa");
+    });
+
+    /* WhatsApp import */
+    function parseWhatsappLines(text) {
+      return text
+        .split(/\r?\n/)
+        .map((line) =>
+          line
+            .trim()
+            .replace(/^(?:\[[ xX]?\]\s*|[-•*✅☑️🛒☐☑]+\s*|\d{1,2}[.)]\s+)+/, "")
+            .trim(),
+        )
+        .filter(Boolean)
+        .map((clean) => {
+          const m1 = clean.match(/^(\d{1,2})\s*[xX*]\s+(.+)$/);
+          if (m1) return { name: m1[2].trim(), qty: Number(m1[1]) };
+          const m2 = clean.match(/^(\d{1,2})\s+([a-zA-ZÀ-ÿ].+)$/);
+          if (m2) return { name: m2[2].trim(), qty: Number(m2[1]) };
+          return { name: clean, qty: 1 };
+        });
+    }
+    document.getElementById("openWaBtn").addEventListener("click", () => openModal("waModal"));
+    document.getElementById("waReplaceBtn").addEventListener("click", () => {
+      const items = parseWhatsappLines(document.getElementById("waText").value);
+      if (!items.length) return showToast("Cole ao menos 1 item");
+      state.basket = items;
+      saveBasketToStorage();
+      renderBasket();
+      closeModal("waModal");
+      showToast(`${items.length} itens importados`);
+    });
+    document.getElementById("waAppendBtn").addEventListener("click", () => {
+      const items = parseWhatsappLines(document.getElementById("waText").value);
+      if (!items.length) return showToast("Cole ao menos 1 item");
+      items.forEach((it) => addItemToBasket(it.name, it.qty));
+      closeModal("waModal");
+      showToast(`${items.length} itens somados`);
+    });
+
+    /* Listas prontas e salvas */
+    function renderUserSavedLists() {
+      const wrap = document.getElementById("userSavedPresets");
+      const saved = JSON.parse(localStorage.getItem("cesta_saved_lists") || "[]");
+      if (!saved.length) {
+        wrap.innerHTML = "";
+        return;
+      }
+      wrap.innerHTML = `
+        <h3 style="margin-bottom:8px;">Suas listas salvas</h3>
+        <div style="display:grid;gap:8px;">
+          ${saved
+            .map(
+              (s, idx) => `
+              <button type="button" class="btn btn-secondary saved-pick" data-idx="${idx}" style="justify-content:space-between;">
+                <span>${esc(s.name)}</span>
+                <span class="sub" style="font-size:0.78rem;">Carregar</span>
+              </button>`,
+            )
+            .join("")}
+        </div>`;
+      wrap.querySelectorAll(".saved-pick").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const entry = saved[Number(btn.dataset.idx)];
+          if (!entry) return;
+          state.basket = parseWhatsappLines(entry.text);
+          saveBasketToStorage();
+          renderBasket();
+          closeModal("presetsModal");
+          showToast(`Lista "${entry.name}" carregada`);
+        });
+      });
+    }
+    document.getElementById("openPresetsBtn").addEventListener("click", () => {
+      renderUserSavedLists();
+      openModal("presetsModal");
+    });
+    document.querySelectorAll(".preset-pick").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const list = PRESETS[btn.dataset.preset] || [];
+        state.basket = list.map((x) => ({ ...x }));
+        saveBasketToStorage();
+        renderBasket();
+        closeModal("presetsModal");
+        showToast("Lista pronta carregada");
+      });
+    });
+    document.getElementById("saveCurrentListBtn").addEventListener("click", () => {
+      if (!state.basket.length) return showToast("Adicione itens antes de salvar");
+      const name = window.prompt("Nome para esta lista (ex: Compra do mês):", "Minha compra");
+      if (!name || !name.trim()) return;
+      const saved = JSON.parse(localStorage.getItem("cesta_saved_lists") || "[]");
+      const text = state.basket.map((i) => (i.qty > 1 ? `${i.qty} ${i.name}` : i.name)).join("\n");
+      saved.unshift({ name: name.trim(), text });
+      localStorage.setItem("cesta_saved_lists", JSON.stringify(saved.slice(0, 8)));
+      showToast(`Lista "${name.trim()}" salva`);
+    });
+
+    /* Comparação */
+    async function loadCoverageStats() {
+      try {
+        const res = await fetch(apiUrl(`/api/stats?city=${encodeURIComponent(state.city)}`));
+        if (!res.ok) return;
+        const st = await res.json();
+        const activeStores = (st.stores || []).filter((s) => s.availableCount > 0).length;
+        const cityLabel = state.city === "campinas-sp" ? "Campinas" : "Curitiba";
+        document.getElementById("coverageBadge").textContent =
+          activeStores > 0
+            ? `${activeStores} mercados pesquisados em ${cityLabel}`
+            : `Comparando em ${cityLabel}`;
+      } catch {
+        document.getElementById("coverageBadge").textContent = "Preços da cidade";
+      }
+    }
+
+    async function runCompare(goToTab = false) {
+      if (!state.basket.length) {
+        if (goToTab) switchTab("comparar");
+        renderComparison();
+        return;
+      }
+      const btn = document.getElementById("compareNowBtn");
+      const oldText = btn.textContent;
+      btn.disabled = true;
+      btn.textContent = "Calculando menor preço…";
+      try {
+        const payload = {
+          cityId: state.city,
+          items: state.basket.map((i) => (i.qty > 1 ? `${i.qty} ${i.name}` : i.name)),
+          mode: state.mode,
+          transportCostReais: state.transportReais,
+        };
+        const res = await fetch(apiUrl("/api/compare"), {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          showToast(data.error || "Não foi possível comparar agora");
+          return;
+        }
+        state.comparison = data;
+        state.checklistStoreId = null;
+        renderComparison();
+        if (goToTab) switchTab("comparar");
+      } catch {
+        showToast("Erro de conexão ao comparar preços");
+      } finally {
+        btn.disabled = false;
+        btn.textContent = oldText;
+      }
+    }
+
+    document.getElementById("compareNowBtn").addEventListener("click", () => runCompare(true));
+
+    function updateModeButtons() {
+      const equiv = document.getElementById("modeEquivBtn");
+      const exact = document.getElementById("modeExactBtn");
+      equiv.classList.toggle("active", state.mode === "equivalente");
+      exact.classList.toggle("active", state.mode === "mesmo_ean");
+      equiv.setAttribute("aria-selected", state.mode === "equivalente");
+      exact.setAttribute("aria-selected", state.mode === "mesmo_ean");
+    }
+    updateModeButtons();
+    document.getElementById("modeEquivBtn").addEventListener("click", () => {
+      if (state.mode === "equivalente") return;
+      state.mode = "equivalente";
+      localStorage.setItem("cesta_mode", state.mode);
+      updateModeButtons();
+      runCompare(false);
+    });
+    document.getElementById("modeExactBtn").addEventListener("click", () => {
+      if (state.mode === "mesmo_ean") return;
+      state.mode = "mesmo_ean";
+      localStorage.setItem("cesta_mode", state.mode);
+      updateModeButtons();
+      runCompare(false);
+    });
+
+    function renderComparison() {
+      const normalView = document.getElementById("compareNormalView");
+      const checklistView = document.getElementById("checklistView");
+
+      if (state.checklistStoreId && state.comparison) {
+        normalView.style.display = "none";
+        checklistView.style.display = "block";
+        renderChecklist();
+        return;
+      }
+      checklistView.style.display = "none";
+      normalView.style.display = "block";
+
+      const empty = document.getElementById("compareEmptyState");
+      const wrap = document.getElementById("compareResultsWrap");
+      const cmp = state.comparison;
+      if (!cmp || !cmp.ranking || !cmp.ranking.length) {
+        empty.style.display = "block";
+        wrap.style.display = "none";
+        return;
+      }
+      empty.style.display = "none";
+      wrap.style.display = "block";
+
+      const rankingWithFound = cmp.ranking.filter((r) => r.foundCount > 0);
+      const best = cmp.bestSingleStore || rankingWithFound[0] || cmp.ranking[0];
+
+      const savingsLine =
+        best.savingsVsWorstOrganicCents > 0
+          ? `<span class="savings-pill">Economize até ${brl(best.savingsVsWorstOrganicCents)}</span>`
+          : `<span>Melhor equilíbrio de preço e disponibilidade</span>`;
+
+      const couponLine = best.sponsoredCoupon
+        ? `<div class="coupon-note">
+             Inclui desconto patrocinado: <strong>${esc(best.sponsoredCoupon.title)}</strong> (−${brl(best.sponsoredCoupon.discountCents)}).
+             Sem o desconto: <span class="num">${brl(best.organicTotalCents)}</span>.
+           </div>`
+        : "";
+
+      document.getElementById("winnerCard").innerHTML = `
+        <span class="winner-eyebrow">Melhor opção hoje</span>
+        <div class="winner-row">
+          <div class="winner-name">${esc(best.storeName)}</div>
+          <div class="winner-total num">${brl(best.effectiveTotalCents)}</div>
+        </div>
+        <div class="winner-meta">
+          <span><strong>${best.foundCount} de ${best.totalItems}</strong> itens encontrados</span>
+          ${savingsLine}
+        </div>
+        ${couponLine}
+        <button id="startBestChecklistBtn" type="button" class="btn btn-primary btn-block">
+          Levar lista para o mercado (Checklist)
+        </button>`;
+
+      document.getElementById("startBestChecklistBtn").addEventListener("click", () => {
+        state.checklistStoreId = best.storeId;
+        renderComparison();
+      });
+
+      /* Divisão em 2 mercados */
+      const sp = cmp.splitRecommendation;
+      const splitCard = document.getElementById("splitCard");
+      if (sp) {
+        const verdictHtml = sp.recommended
+          ? `<p style="margin:6px 0 0;font-size:0.92rem;">
+               <strong>Sim, vale a pena!</strong> Comprando parte no <strong>${esc(sp.storeAName)}</strong> (${sp.itemsFromA}) e parte no <strong>${esc(sp.storeBName)}</strong> (${sp.itemsFromB}),
+               você economiza <strong style="color:var(--accent);" class="num">${brl(sp.netSavingsVsBestSingleCents)}</strong> já descontando o deslocamento.
+             </p>`
+          : `<p style="margin:6px 0 0;font-size:0.9rem;color:var(--text-muted);">
+               <strong>Não compensa dividir hoje.</strong> Ir em apenas um mercado (${esc(best.storeName)}) já sai melhor considerando o deslocamento de <span class="num">${brl(sp.transportCostCents)}</span>.
+             </p>`;
+
+        const splitListHtml = sp.assignments && sp.assignments.length
+          ? `<details style="margin-top:10px;">
+               <summary style="cursor:pointer;font-size:0.84rem;font-weight:600;color:var(--blue);">Ver quais itens pegar em cada mercado</summary>
+               <div style="margin-top:8px;">
+                 ${sp.assignments
+                   .map(
+                     (a) => `<div class="offer-row" style="padding:7px 0;">
+                       <div class="offer-main">
+                         <div class="offer-query">${a.quantity}x ${esc(a.query)}</div>
+                         <div class="offer-prod">${esc(a.chosenStoreName)} · ${esc(a.productName)}</div>
+                       </div>
+                       <div class="offer-price num">${brl(a.lineTotalCents)}</div>
+                     </div>`,
+                   )
+                   .join("")}
+               </div>
+             </details>`
+          : "";
+
+        splitCard.innerHTML = `
+          <h3 style="margin:0;">Vale ir em 2 mercados?</h3>
+          ${verdictHtml}
+          ${splitListHtml}
+          <div class="split-controls">
+            <span>Seu custo de deslocamento:</span>
+            <div class="qty-box">
+              <button id="transDecBtn" type="button" class="qty-btn" aria-label="Diminuir deslocamento">−</button>
+              <span class="qty-val num" style="min-width:56px;">${brl(Math.round(state.transportReais * 100))}</span>
+              <button id="transIncBtn" type="button" class="qty-btn" aria-label="Aumentar deslocamento">+</button>
+            </div>
+          </div>`;
+
+        document.getElementById("transDecBtn").addEventListener("click", () => {
+          state.transportReais = Math.max(0, state.transportReais - 2);
+          localStorage.setItem("cesta_transport", String(state.transportReais));
+          runCompare(false);
+        });
+        document.getElementById("transIncBtn").addEventListener("click", () => {
+          state.transportReais = Math.min(60, state.transportReais + 2);
+          localStorage.setItem("cesta_transport", String(state.transportReais));
+          runCompare(false);
+        });
+      } else {
+        splitCard.style.display = "none";
+      }
+
+      /* Ranking de mercados */
+      const rankList = document.getElementById("storeRankList");
+      rankList.innerHTML = rankingWithFound
+        .map((r, idx) => {
+          const diff = r.effectiveTotalCents - best.effectiveTotalCents;
+          const missingCount = Math.max(0, r.totalItems - r.foundCount);
+          const diffText =
+            idx === 0
+              ? '<span style="color:var(--accent);font-weight:650;">Mais em conta</span>'
+              : missingCount > 0 && diff < 0
+                ? `<span style="color:var(--amber);">Lista incompleta (${r.foundCount}/${r.totalItems})</span>`
+                : `+${brl(Math.max(0, diff))}`;
+
+          const itemsHtml = cmp.items
+            .map((it) => {
+              const offer = it.offersByStore ? it.offersByStore[r.storeId] : null;
+              if (!offer) {
+                return `
+                  <div class="offer-row">
+                    <div class="offer-main">
+                      <div class="offer-query">${it.quantity}x ${esc(it.query)}</div>
+                      <div class="offer-prod">Não encontrado neste mercado hoje</div>
+                    </div>
+                    <div class="offer-price-col sub">—</div>
+                  </div>`;
+              }
+              const unitSuffix = offer.baseUnitLabel
+                ? String(offer.baseUnitLabel).replace(/^R\$\/?/i, "").trim()
+                : "";
+              const unitTxt =
+                offer.pricePerBaseUnit && unitSuffix
+                  ? `${brl(Math.round(offer.pricePerBaseUnit * 100))}/${esc(unitSuffix)}`
+                  : "";
+              return `
+                <div class="offer-row">
+                  <div class="offer-main">
+                    <div class="offer-query">${it.quantity}x ${esc(it.query)}</div>
+                    <div class="offer-prod">${esc(offer.rawName)}</div>
+                    <div class="offer-links">
+                      ${offer.productUrl ? `<a href="${esc(offer.productUrl)}" target="_blank" rel="noopener">Ver oferta ↗</a>` : ""}
+                      <button type="button" class="report-trigger"
+                        data-store-id="${esc(r.storeId)}"
+                        data-store-name="${esc(r.storeName)}"
+                        data-raw-name="${esc(offer.rawName)}"
+                        data-price-cents="${offer.unitPriceCents}">
+                        Preço diferente na loja?
+                      </button>
+                    </div>
+                  </div>
+                  <div class="offer-price-col">
+                    <div class="offer-price num">${brl(offer.lineTotalCents)}</div>
+                    ${unitTxt ? `<div class="offer-unit num">${unitTxt}</div>` : ""}
+                  </div>
+                </div>`;
+            })
+            .join("");
+
+          return `
+            <div class="store-card ${idx === 0 ? "is-first open" : ""}" data-store-card="${esc(r.storeId)}">
+              <button type="button" class="store-summary" aria-expanded="${idx === 0 ? "true" : "false"}">
+                <div class="store-left">
+                  <div class="store-title-row">
+                    <span class="rank-num num">${idx + 1}º</span>
+                    <span>${esc(r.storeName)}</span>
+                  </div>
+                  <div class="store-cov">${r.foundCount} de ${r.totalItems} itens encontrados</div>
+                </div>
+                <div class="store-right">
+                  <div class="store-price num">${brl(r.effectiveTotalCents)}</div>
+                  <div class="store-diff num">${diffText}</div>
+                </div>
+              </button>
+              <div class="store-details">
+                ${itemsHtml}
+                <button type="button" class="btn btn-secondary btn-block use-checklist-btn" data-store="${esc(r.storeId)}" style="margin-top:10px;">
+                  Usar ${esc(r.storeName)} no Checklist
+                </button>
+              </div>
+            </div>`;
+        })
+        .join("");
+
+      rankList.querySelectorAll(".store-summary").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const card = btn.closest(".store-card");
+          const isOpen = card.classList.toggle("open");
+          btn.setAttribute("aria-expanded", String(isOpen));
+        });
+      });
+
+      rankList.querySelectorAll(".use-checklist-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          state.checklistStoreId = btn.dataset.store;
+          renderComparison();
+        });
+      });
+
+      rankList.querySelectorAll(".report-trigger").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          state.reportTarget = {
+            storeId: btn.dataset.storeId,
+            storeName: btn.dataset.storeName,
+            rawName: btn.dataset.rawName,
+            appPriceCents: Number(btn.dataset.priceCents),
+          };
+          document.getElementById("reportItemDesc").textContent =
+            `${state.reportTarget.storeName} · ${state.reportTarget.rawName} (mostrando ${brl(state.reportTarget.appPriceCents)})`;
+          document.getElementById("reportShelfInput").value = "";
+          document.getElementById("reportNoteInput").value = "";
+          openModal("reportModal");
+        });
+      });
+    }
+
+    /* Reportar preço */
+    document.getElementById("submitReportBtn").addEventListener("click", async () => {
+      if (!state.reportTarget) return;
+      const rawVal = document.getElementById("reportShelfInput").value.trim().replace(",", ".");
+      const numVal = Number(rawVal);
+      if (!Number.isFinite(numVal) || numVal <= 0) {
+        return showToast("Digite um preço válido (ex: 24,90)");
+      }
+      const shelfCents = Math.round(numVal * 100);
+      try {
+        const res = await fetch(apiUrl("/api/price-reports"), {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            cityId: state.city,
+            storeId: state.reportTarget.storeId,
+            rawName: state.reportTarget.rawName,
+            appPriceCents: state.reportTarget.appPriceCents,
+            shelfPriceCents: shelfCents,
+            note: document.getElementById("reportNoteInput").value.trim() || null,
+          }),
+        });
+        if (!res.ok) return showToast("Erro ao enviar aviso");
+        closeModal("reportModal");
+        showToast("Obrigado! Aviso de preço registrado.");
+      } catch {
+        showToast("Erro de conexão ao enviar aviso");
+      }
+    });
+
+    /* Checklist no mercado */
+    document.getElementById("exitChecklistBtn").addEventListener("click", () => {
+      state.checklistStoreId = null;
+      renderComparison();
+    });
+
+    function renderChecklist() {
+      const cmp = state.comparison;
+      const storeId = state.checklistStoreId;
+      const storeRank = cmp.ranking.find((r) => r.storeId === storeId);
+      document.getElementById("checklistStoreName").textContent = storeRank ? storeRank.storeName : "Checklist";
+
+      const totalCount = cmp.items.length;
+      let doneCount = 0;
+      let inCartCents = 0;
+      let remainingCents = 0;
+
+      const html = cmp.items
+        .map((it, idx) => {
+          const key = `${storeId}|${idx}|${it.query}`;
+          const isDone = Boolean(state.checkedMap[key]);
+          const offer = it.offersByStore ? it.offersByStore[storeId] : null;
+          const lineCents = offer ? offer.lineTotalCents : 0;
+          if (isDone) {
+            doneCount += 1;
+            inCartCents += lineCents;
+          } else {
+            remainingCents += lineCents;
+          }
+          return `
+            <button type="button" class="check-item ${isDone ? "done" : ""}" data-key="${esc(key)}">
+              <div style="display:flex;align-items:center;gap:12px;min-width:0;">
+                <span class="check-box" aria-hidden="true">${isDone ? "✓" : ""}</span>
+                <div style="min-width:0;">
+                  <div class="check-title" style="font-weight:650;font-size:0.95rem;">${it.quantity}x ${esc(it.query)}</div>
+                  <div class="sub" style="font-size:0.78rem;">${offer ? esc(offer.rawName) : "Não catalogado nesta loja"}</div>
+                </div>
+              </div>
+              <span class="num" style="font-weight:700;flex-shrink:0;">${offer ? brl(offer.lineTotalCents) : "—"}</span>
+            </button>`;
+        })
+        .join("");
+
+      const pct = totalCount > 0 ? Math.round((doneCount / totalCount) * 100) : 0;
+      document.getElementById("checklistProgressLabel").textContent = `${doneCount} de ${totalCount} no carrinho`;
+      document.getElementById("checklistCartTotal").textContent = `${brl(inCartCents)} no carrinho`;
+      document.getElementById("checklistFill").style.width = `${pct}%`;
+      document.getElementById("checklistRemainingLabel").textContent =
+        remainingCents > 0 ? `Falta pegar aproximadamente ${brl(remainingCents)}` : "Lista concluída!";
+
+      const container = document.getElementById("checklistItems");
+      container.innerHTML = html;
+      container.querySelectorAll(".check-item").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const k = btn.dataset.key;
+          if (state.checkedMap[k]) delete state.checkedMap[k];
+          else state.checkedMap[k] = true;
+          localStorage.setItem(checkedStorageKey(), JSON.stringify(state.checkedMap));
+          renderChecklist();
+        });
+      });
+    }
+
+    /* Aba 3: Minhas Notas */
+    async function loadReceipts() {
+      try {
+        const res = await fetch(apiUrl(`/api/nfce/receipts?city=${encodeURIComponent(state.city)}`));
+        if (!res.ok) return;
+        const data = await res.json();
+        document.getElementById("kpiSpent").textContent = brl(data.totalSpentCents || 0);
+        document.getElementById("kpiReceipts").textContent = String(data.receiptCount || 0);
+        document.getElementById("kpiItems").textContent = String(data.totalItems || 0);
+
+        const wrap = document.getElementById("receiptHistoryWrap");
+        if (!data.receipts || !data.receipts.length) {
+          wrap.textContent = "Nenhuma nota registrada nesta cidade ainda.";
+          return;
+        }
+        wrap.innerHTML = data.receipts
+          .map(
+            (r) => `
+            <div class="offer-row">
+              <div class="offer-main">
+                <div class="offer-query">${esc(r.storeName)}</div>
+                <div class="offer-prod">${r.itemCount} itens · ${new Date(r.createdAt).toLocaleDateString("pt-BR")}</div>
+              </div>
+              <div class="offer-price num">${brl(r.totalCents)}</div>
+            </div>`,
+          )
+          .join("");
+      } catch {
+        // offline silencioso
+      }
+    }
+
+    async function submitReceiptPayload(payload) {
+      const btn = document.getElementById("analyzeReceiptBtn");
+      btn.disabled = true;
+      btn.textContent = "Analisando nota…";
+      try {
+        const res = await fetch(apiUrl("/api/nfce/import"), {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ cityId: state.city, ...payload }),
+        });
+        const data = await res.json();
+        const card = document.getElementById("receiptResultCard");
+        card.style.display = "block";
+
+        if (!res.ok) {
+          card.innerHTML = `<p style="color:var(--danger);margin:0;">${esc(data.error || "Não foi possível ler esta nota.")}</p>`;
+          return;
+        }
+        if (data.status !== "imported") {
+          card.innerHTML = `
+            <h3 style="color:var(--amber);">Precisamos do texto da nota</h3>
+            <p class="sub">${esc(data.message)}</p>`;
+          return;
+        }
+
+        const savingsHtml =
+          data.potentialSavingsCents > 0
+            ? `<div class="coupon-note" style="background:var(--accent-soft);color:var(--accent);margin-top:10px;">
+                 Você poderia economizar <strong>${brl(data.potentialSavingsCents)}</strong> comprando os mesmos itens nos mercados mais baratos pesquisados hoje.
+               </div>`
+            : `<p class="sub" style="margin-top:8px;color:var(--accent);font-weight:600;">Você pagou um ótimo preço nesta compra!</p>`;
+
+        const collabHtml =
+          data.publishedItemsCount > 0
+            ? `<p class="sub" style="margin-top:6px;">Obrigado! ${data.publishedItemsCount} preços dessa nota ajudaram a atualizar os valores de ${esc(data.publishedStoreName || data.storeName)}.</p>`
+            : "";
+
+        card.innerHTML = `
+          <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;">
+            <h3 style="margin:0;">${esc(data.storeName || "Nota analisada")}</h3>
+            <strong class="num" style="font-size:1.15rem;">${brl(data.totalCents)}</strong>
+          </div>
+          ${savingsHtml}
+          ${collabHtml}
+          <div style="margin-top:10px;">
+            ${(data.items || [])
+              .map(
+                (it) => `<div class="offer-row">
+                  <div class="offer-main">
+                    <div class="offer-query">${esc(it.rawName)}</div>
+                    <div class="offer-prod">${
+                      it.cheapestOnlineCents
+                        ? `Menor encontrado: ${brl(it.cheapestOnlineCents)} (${esc(it.cheapestOnlineStore)})`
+                        : "Sem referência direta hoje"
+                    }</div>
+                  </div>
+                  <div class="offer-price num">${brl(it.paidTotalCents)}</div>
+                </div>`,
+              )
+              .join("")}
+          </div>`;
+        loadReceipts();
+        showToast("Nota salva com sucesso");
+      } catch {
+        showToast("Erro ao analisar nota");
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Analisar nota";
+      }
+    }
+
+    document.getElementById("analyzeReceiptBtn").addEventListener("click", () => {
+      const val = document.getElementById("nfcePasteInput").value.trim();
+      const storeName = document.getElementById("nfceStoreInput").value.trim() || null;
+      if (!val) return showToast("Cole o link do QR Code ou os itens da nota");
+      if (/^https?:\/\//i.test(val)) {
+        submitReceiptPayload({ qrUrl: val, storeName });
+      } else if (val.startsWith("<")) {
+        submitReceiptPayload({ xmlText: val, storeName });
+      } else {
+        submitReceiptPayload({ plainText: val, storeName });
+      }
+    });
+
+    document.getElementById("demoReceiptBtn").addEventListener("click", () => {
+      const demoStore = state.city === "campinas-sp" ? "Dalben Supermercados" : "Condor Super Center";
+      const demoText = [
+        "Arroz Branco 5kg 33,90",
+        "Feijao Carioca 1kg 8,90",
+        "Leite Integral 1L 5,49",
+        "Cafe Torrado 500g 24,90",
+        "Oleo de Soja 900ml 8,49",
+      ].join("\n");
+      document.getElementById("nfceStoreInput").value = demoStore;
+      document.getElementById("nfcePasteInput").value = demoText;
+      submitReceiptPayload({ plainText: demoText, storeName: demoStore });
+    });
+
+    function stopQrCamera() {
+      if (state.qrStream) {
+        state.qrStream.getTracks().forEach((t) => t.stop());
+        state.qrStream = null;
+      }
+      document.getElementById("qrVideo").style.display = "none";
+    }
+
+    document.getElementById("scanQrBtn").addEventListener("click", async () => {
+      const statusEl = document.getElementById("qrStatus");
+      if (!("BarcodeDetector" in window) || !navigator.mediaDevices?.getUserMedia) {
+        statusEl.textContent = "Este navegador não lê QR Code pela câmera. Aponte a câmera do celular para o cupom e cole o link abaixo.";
+        return;
+      }
+      try {
+        stopQrCamera();
+        const video = document.getElementById("qrVideo");
+        state.qrStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
+        video.srcObject = state.qrStream;
+        video.style.display = "block";
+        await video.play();
+        statusEl.textContent = "Aponte a câmera para o QR Code da nota fiscal…";
+        const detector = new BarcodeDetector({ formats: ["qr_code"] });
+        const tick = async () => {
+          if (!state.qrStream) return;
+          try {
+            const codes = await detector.detect(video);
+            if (codes.length && codes[0].rawValue) {
+              stopQrCamera();
+              const link = codes[0].rawValue;
+              document.getElementById("nfcePasteInput").value = link;
+              statusEl.textContent = "QR Code lido! Analisando…";
+              submitReceiptPayload({
+                qrUrl: link,
+                storeName: document.getElementById("nfceStoreInput").value.trim() || null,
+              });
+              return;
+            }
+          } catch {}
+          requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+      } catch {
+        statusEl.textContent = "Não foi possível abrir a câmera. Cole o link do QR Code manualmente abaixo.";
+      }
+    });
+
+    /* Troca de cidade */
+    const citySelect = document.getElementById("citySelect");
+    citySelect.value = state.city;
+    citySelect.addEventListener("change", () => {
+      state.city = citySelect.value;
+      state.comparison = null;
+      state.checklistStoreId = null;
+      localStorage.setItem("cesta_city", state.city);
+      loadBasketFromStorage();
+      loadCoverageStats();
+      renderComparison();
+      loadReceipts();
+      showToast(state.city === "campinas-sp" ? "Cidade alterada para Campinas" : "Cidade alterada para Curitiba");
+    });
+
+    /* Service Worker */
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("/sw.js").catch(() => {});
+    }
+
+    /* Inicialização */
+    loadBasketFromStorage();
+    loadCoverageStats();
+    renderComparison();
+  </script>
+</body>
+</html>

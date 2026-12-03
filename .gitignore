@@ -1,0 +1,24 @@
+# Rust build artifacts
+rust/target/
+**/*.rs.bk
+*.pdb
+
+# SQLite databases and runtime journals
+data/*.db
+data/*.db-wal
+data/*.db-shm
+data/*.sqlite*
+
+# Node / JS legacy or tooling
+node_modules/
+npm-debug.log*
+
+# Secrets & environment files
+.env
+.env.*
+!.env.example
+
+# OS / IDE / Logs
+*.log
+.DS_Store
+Thumbs.db

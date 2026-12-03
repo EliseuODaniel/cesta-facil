@@ -1,0 +1,14 @@
+{
+  "name": "cesta-curitiba-poc",
+  "version": "0.1.0",
+  "description": "PoC SOTA ultra-leve para comparacao de cestas de supermercado em Curitiba via APIs publicas VTEX + SQLite FTS5",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "crawl": "node src/cli.ts crawl",
+    "compare": "node src/cli.ts compare",
+    "stats": "node src/cli.ts stats",
+    "serve": "node src/cli.ts serve",
+    "test": "node --test test/poc.test.ts"
+  }
+}
