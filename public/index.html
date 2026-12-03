@@ -419,6 +419,132 @@
     }
     .del-btn:hover { background: var(--danger-soft); color: var(--danger); }
 
+    /* Category browser & Specific item picker */
+    .cat-section {
+      margin-top: 14px;
+      padding-top: 12px;
+      border-top: 1px solid var(--border);
+    }
+    .cat-tabs {
+      display: flex;
+      gap: 6px;
+      overflow-x: auto;
+      padding-bottom: 6px;
+      scrollbar-width: none;
+      -webkit-overflow-scrolling: touch;
+    }
+    .cat-tabs::-webkit-scrollbar { display: none; }
+    .cat-tab {
+      flex-shrink: 0;
+      min-height: 38px;
+      padding: 6px 13px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text-muted);
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .cat-tab:hover { color: var(--text); border-color: var(--text-muted); }
+    .cat-tab.active {
+      background: var(--accent-soft);
+      color: var(--accent);
+      border-color: var(--accent);
+    }
+    .cat-items-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+      margin-top: 8px;
+    }
+    @media (max-width: 520px) {
+      .cat-items-grid { grid-template-columns: 1fr; }
+    }
+    .cat-item-pill {
+      display: flex;
+      align-items: stretch;
+      min-height: 42px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      background: var(--surface-2);
+      overflow: hidden;
+    }
+    .cat-item-pill.in-basket {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+    }
+    .cat-item-add {
+      flex: 1;
+      min-width: 0;
+      border: 0;
+      background: transparent;
+      color: var(--text);
+      padding: 8px 10px;
+      text-align: left;
+      font-size: 0.85rem;
+      font-weight: 550;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .cat-item-pill.in-basket .cat-item-add {
+      color: var(--accent);
+      font-weight: 650;
+    }
+    .cat-item-spec {
+      flex-shrink: 0;
+      border: 0;
+      border-left: 1px solid var(--border);
+      background: transparent;
+      color: var(--text-muted);
+      padding: 0 10px;
+      font-size: 0.76rem;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .cat-item-spec:hover {
+      background: var(--surface);
+      color: var(--accent);
+    }
+    .specific-drawer {
+      display: none;
+      margin-top: 12px;
+      padding: 13px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--accent);
+      background: var(--bg);
+    }
+    .specific-drawer.open { display: block; }
+    .specific-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+    .specific-list {
+      display: grid;
+      gap: 6px;
+    }
+    .specific-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 9px 10px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+    }
+    .specific-info { min-width: 0; flex: 1; }
+    .specific-title { font-size: 0.85rem; font-weight: 600; }
+    .specific-meta { font-size: 0.76rem; color: var(--accent); margin-top: 2px; font-weight: 600; }
+
     /* Chips */
     .chips-wrap {
       display: flex;
@@ -892,26 +1018,17 @@
 
       <div class="card">
         <h2>O que você precisa comprar?</h2>
-        <p class="sub">Digite um item por vez ou escolha abaixo os mais comprados.</p>
+        <p class="sub">Digite o produto ou navegue pelas categorias para escolher genérico ou marca específica.</p>
         <form id="addForm" class="add-box" autocomplete="off">
           <input id="itemInput" class="add-input" type="text" placeholder="Ex: arroz 5kg, leite integral, café..." aria-label="Nome do produto" />
           <button class="btn btn-primary" type="submit">Adicionar</button>
           <div id="suggestMenu" class="suggest-menu" role="listbox" aria-label="Sugestões de produtos"></div>
         </form>
 
-        <div class="chips-wrap" aria-label="Itens mais comprados">
-          <button type="button" class="chip quick-chip" data-item="Arroz 5kg">+ Arroz 5kg</button>
-          <button type="button" class="chip quick-chip" data-item="Feijão 1kg">+ Feijão 1kg</button>
-          <button type="button" class="chip quick-chip" data-item="Leite 1L">+ Leite 1L</button>
-          <button type="button" class="chip quick-chip" data-item="Café 500g">+ Café 500g</button>
-          <button type="button" class="chip quick-chip" data-item="Óleo 900ml">+ Óleo 900ml</button>
-          <button type="button" class="chip quick-chip" data-item="Açúcar 1kg">+ Açúcar 1kg</button>
-          <button type="button" class="chip quick-chip" data-item="Macarrão 500g">+ Macarrão</button>
-          <button type="button" class="chip quick-chip" data-item="Molho de tomate">+ Molho de tomate</button>
-          <button type="button" class="chip quick-chip" data-item="Ovos 12un">+ Ovos 12un</button>
-          <button type="button" class="chip quick-chip" data-item="Peito de frango 1kg">+ Frango</button>
-          <button type="button" class="chip quick-chip" data-item="Detergente 500ml">+ Detergente</button>
-          <button type="button" class="chip quick-chip" data-item="Papel higiênico 12 rolos">+ Papel higiênico</button>
+        <div class="cat-section">
+          <div id="catTabs" class="cat-tabs" role="tablist" aria-label="Categorias de supermercado"></div>
+          <div id="catItemsGrid" class="cat-items-grid"></div>
+          <div id="specificDrawer" class="specific-drawer" aria-live="polite"></div>
         </div>
       </div>
 
@@ -1172,10 +1289,91 @@
       ],
     };
 
+    const CATEGORIES = [
+      {
+        id: "essenciais",
+        label: "Essenciais",
+        items: [
+          "Arroz 5kg", "Arroz 1kg", "Arroz integral 1kg", "Feijão carioca 1kg",
+          "Feijão preto 1kg", "Óleo de soja 900ml", "Azeite 500ml", "Açúcar refinado 1kg",
+          "Café 500g", "Macarrão espaguete 500g", "Molho de tomate 300g", "Farinha de trigo 1kg",
+          "Sal refinado 1kg", "Milho verde lata",
+        ],
+      },
+      {
+        id: "laticinios",
+        label: "Laticínios & Café",
+        items: [
+          "Leite integral 1L", "Leite desnatado 1L", "Leite sem lactose 1L", "Manteiga 200g",
+          "Margarina 500g", "Queijo mussarela", "Requeijão 200g", "Iogurte natural",
+          "Creme de leite 200g", "Leite condensado 395g", "Achocolatado 400g", "Pão de forma",
+          "Ovos 12un", "Ovos 30un",
+        ],
+      },
+      {
+        id: "carnes",
+        label: "Carnes & Frios",
+        items: [
+          "Peito de frango 1kg", "Coxa e sobrecoxa 1kg", "Carne moída", "Patinho bovino",
+          "Alcatra bovina", "Bisteca suína", "Linguiça toscana", "Salsicha 500g",
+          "Bacon 250g", "Presunto fatiado 200g", "Peito de peru 200g", "Tilápia filé",
+        ],
+      },
+      {
+        id: "hortifruti",
+        label: "Hortifrúti",
+        items: [
+          "Banana prata 1kg", "Maçã 1kg", "Laranja 1kg", "Tomate 1kg",
+          "Batata inglesa 1kg", "Cebola 1kg", "Alho 200g", "Cenoura 1kg",
+          "Alface", "Limão 1kg", "Mamão", "Abacate",
+        ],
+      },
+      {
+        id: "bebidas",
+        label: "Bebidas",
+        items: [
+          "Água mineral 1,5L", "Água com gás 500ml", "Refrigerante cola 2L", "Refrigerante guaraná 2L",
+          "Suco de laranja 1L", "Suco de uva integral 1,5L", "Cerveja lata 350ml", "Cerveja long neck",
+          "Vinho tinto 750ml", "Energético 473ml", "Chá gelado 1,5L",
+        ],
+      },
+      {
+        id: "limpeza",
+        label: "Limpeza",
+        items: [
+          "Detergente 500ml", "Sabão em pó 1,6kg", "Sabão líquido 3L", "Amaciante 2L",
+          "Água sanitária 2L", "Desinfetante 2L", "Multiuso 500ml", "Esponja multiuso",
+          "Papel toalha", "Saco de lixo 50L", "Álcool 70% 1L", "Limpa vidros",
+        ],
+      },
+      {
+        id: "higiene",
+        label: "Higiene & Casa",
+        items: [
+          "Papel higiênico 12 rolos", "Papel higiênico 16 rolos", "Sabonete 90g", "Shampoo 350ml",
+          "Condicionador 350ml", "Creme dental 90g", "Escova dental", "Desodorante aerossol",
+          "Fio dental", "Absorvente", "Fralda descartável", "Lenço umedecido",
+        ],
+      },
+      {
+        id: "congelados",
+        label: "Lanches & Congelados",
+        items: [
+          "Batata frita congelada", "Pizza congelada", "Lasanha congelada", "Hambúrguer bovino",
+          "Nuggets de frango", "Pão de queijo congelado", "Sorvete 1,5L", "Chocolate barra",
+          "Biscoito recheado", "Biscoito cream cracker", "Salgadinho pacote",
+        ],
+      },
+    ];
+
     const state = {
       city: localStorage.getItem("cesta_city") || "curitiba-pr",
       mode: localStorage.getItem("cesta_mode") || "equivalente",
       transportReais: Number(localStorage.getItem("cesta_transport") || "12"),
+      activeCategory: "essenciais",
+      specificQuery: null,
+      specificResults: [],
+      specificLoading: false,
       basket: [],
       comparison: null,
       checklistStoreId: null,
@@ -1338,6 +1536,7 @@
       if (count === 0) {
         listEl.innerHTML = "";
         emptyEl.style.display = "block";
+        renderCategoryItems();
         return;
       }
       emptyEl.style.display = "none";
@@ -1383,6 +1582,7 @@
           renderBasket();
         });
       });
+      renderCategoryItems();
     }
 
     /* Autocomplete */
@@ -1447,12 +1647,166 @@
       closeSuggest();
     });
 
-    document.querySelectorAll(".quick-chip").forEach((chip) => {
-      chip.addEventListener("click", () => {
-        addItemToBasket(chip.dataset.item, 1);
-        showToast(`${chip.dataset.item} adicionado`);
+    /* Categorias e produto especifico */
+    function renderCategoryTabs() {
+      const wrap = document.getElementById("catTabs");
+      if (!wrap) return;
+      wrap.innerHTML = CATEGORIES.map(
+        (cat) => `
+          <button type="button" class="cat-tab ${cat.id === state.activeCategory ? "active" : ""}" role="tab" aria-selected="${cat.id === state.activeCategory}" data-cat="${cat.id}">
+            ${esc(cat.label)}
+          </button>`,
+      ).join("");
+
+      wrap.querySelectorAll(".cat-tab").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          state.activeCategory = btn.dataset.cat;
+          closeSpecificDrawer();
+          renderCategoryTabs();
+          renderCategoryItems();
+        });
       });
-    });
+    }
+
+    function renderCategoryItems() {
+      const grid = document.getElementById("catItemsGrid");
+      if (!grid) return;
+      const cat = CATEGORIES.find((c) => c.id === state.activeCategory) || CATEGORIES[0];
+      const qtyByName = new Map(
+        state.basket.map((i) => [i.name.trim().toLowerCase(), i.qty]),
+      );
+
+      grid.innerHTML = cat.items
+        .map((item) => {
+          const qty = qtyByName.get(item.toLowerCase()) || 0;
+          const prefix = qty > 0 ? "✓" : "+";
+          const countTag = qty > 0 ? `<span class="num">· ${qty}</span>` : "";
+          return `
+            <div class="cat-item-pill ${qty > 0 ? "in-basket" : ""}">
+              <button type="button" class="cat-item-add" data-item="${esc(item)}">
+                <span>${prefix} ${esc(item)}</span>
+                ${countTag}
+              </button>
+              <button type="button" class="cat-item-spec" data-item="${esc(item)}" aria-label="Escolher marca específica de ${esc(item)}">Marcas ▾</button>
+            </div>`;
+        })
+        .join("");
+
+      grid.querySelectorAll(".cat-item-add").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          addItemToBasket(btn.dataset.item, 1);
+          showToast(`${btn.dataset.item} adicionado`);
+        });
+      });
+
+      grid.querySelectorAll(".cat-item-spec").forEach((btn) => {
+        btn.addEventListener("click", () => openSpecificDrawer(btn.dataset.item));
+      });
+    }
+
+    function closeSpecificDrawer() {
+      state.specificQuery = null;
+      state.specificResults = [];
+      state.specificLoading = false;
+      const drawer = document.getElementById("specificDrawer");
+      if (drawer) {
+        drawer.classList.remove("open");
+        drawer.innerHTML = "";
+      }
+    }
+
+    function renderSpecificDrawer() {
+      const drawer = document.getElementById("specificDrawer");
+      if (!drawer || !state.specificQuery) return;
+      drawer.classList.add("open");
+
+      const bodyHtml = state.specificLoading
+        ? `<p class="sub" style="padding:8px 0;">Buscando opções disponíveis na cidade…</p>`
+        : state.specificResults.length
+          ? `<div class="specific-list">
+              ${state.specificResults
+                .map(
+                  (s) => `
+                  <div class="specific-row">
+                    <div class="specific-info">
+                      <div class="specific-title">${esc(s.label)}</div>
+                      <div class="specific-meta num">a partir de ${brl(s.minPriceCents)} · ${s.storeCount} ${s.storeCount === 1 ? "mercado" : "mercados"}</div>
+                    </div>
+                    <button type="button" class="btn btn-secondary specific-pick" data-label="${esc(s.label)}" style="min-height:38px;">+ Adicionar</button>
+                  </div>`,
+                )
+                .join("")}
+            </div>`
+          : `<p class="sub" style="padding:6px 0;">Nenhuma variação encontrada agora. Use o item genérico abaixo ou digite a marca no campo acima.</p>`;
+
+      drawer.innerHTML = `
+        <div class="specific-head">
+          <strong style="font-size:0.9rem;">Escolha a marca ou embalagem de “${esc(state.specificQuery)}”</strong>
+          <button type="button" id="closeSpecificBtn" class="btn-ghost" style="min-height:32px;padding:0 8px;">✕ Fechar</button>
+        </div>
+        <div style="margin-bottom:8px;">
+          <button type="button" id="addGenericSpecificBtn" class="btn btn-secondary btn-block" style="min-height:38px;justify-content:center;">
+            + Usar genérico “${esc(state.specificQuery)}” (qualquer marca mais barata)
+          </button>
+        </div>
+        ${bodyHtml}`;
+
+      document.getElementById("closeSpecificBtn").addEventListener("click", closeSpecificDrawer);
+      document.getElementById("addGenericSpecificBtn").addEventListener("click", () => {
+        const q = state.specificQuery;
+        addItemToBasket(q, 1);
+        closeSpecificDrawer();
+        showToast(`${q} adicionado`);
+      });
+      drawer.querySelectorAll(".specific-pick").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          addItemToBasket(btn.dataset.label, 1);
+          closeSpecificDrawer();
+          showToast("Produto específico adicionado");
+        });
+      });
+    }
+
+    async function openSpecificDrawer(itemName) {
+      if (state.specificQuery === itemName && !state.specificLoading) {
+        closeSpecificDrawer();
+        return;
+      }
+      state.specificQuery = itemName;
+      state.specificResults = [];
+      state.specificLoading = true;
+      renderSpecificDrawer();
+      try {
+        const res = await fetch(
+          apiUrl(`/api/suggest?city=${encodeURIComponent(state.city)}&q=${encodeURIComponent(itemName)}&limit=8`),
+        );
+        if (res.ok) {
+          const data = await res.json();
+          state.specificResults = data.suggestions || [];
+        }
+        if (!state.specificResults.length) {
+          const broader = itemName
+            .replace(/\b\d+(?:[.,]\d+)?\s*(?:kg|g|ml|lt?|un|rolos?)\b/gi, " ")
+            .replace(/\b(?:de|da|do|rolos|lata)\b/gi, " ")
+            .replace(/\s+/g, " ")
+            .trim();
+          if (broader && broader.toLowerCase() !== itemName.toLowerCase()) {
+            const res2 = await fetch(
+              apiUrl(`/api/suggest?city=${encodeURIComponent(state.city)}&q=${encodeURIComponent(broader)}&limit=8`),
+            );
+            if (res2.ok) {
+              const data2 = await res2.json();
+              state.specificResults = data2.suggestions || [];
+            }
+          }
+        }
+      } catch {
+        state.specificResults = [];
+      } finally {
+        state.specificLoading = false;
+        if (state.specificQuery === itemName) renderSpecificDrawer();
+      }
+    }
 
     document.getElementById("clearListBtn").addEventListener("click", () => {
       state.basket = [];
@@ -2147,6 +2501,7 @@
       state.city = citySelect.value;
       state.comparison = null;
       state.checklistStoreId = null;
+      closeSpecificDrawer();
       localStorage.setItem("cesta_city", state.city);
       loadBasketFromStorage();
       loadCoverageStats();
@@ -2161,6 +2516,7 @@
     }
 
     /* Inicialização */
+    renderCategoryTabs();
     loadBasketFromStorage();
     loadCoverageStats();
     renderComparison();
