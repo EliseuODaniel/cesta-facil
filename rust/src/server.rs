@@ -1,10 +1,12 @@
+use crate::assistant::{interpret_prompt_auto, resolve_smart_basket_sync};
 use crate::collector::{
     build_http_client, check_city_ceps, crawl_city, fetch_on_demand_query, CrawlMode,
 };
 use crate::db::{
-    delete_feed_source, delete_flyer_source, get_b2b_insights, get_catalog_stats,
-    get_spending_summary, insert_price_report, list_feed_sources, list_flyer_sources,
-    suggest_products, upsert_feed_source, upsert_flyer_source,
+    delete_feed_source, delete_flyer_source, delete_user_preference, get_b2b_insights,
+    get_catalog_stats, get_spending_summary, insert_price_report, list_feed_sources,
+    list_flyer_sources, list_user_preferences, record_preference_feedback, suggest_products,
+    upsert_feed_source, upsert_flyer_source,
 };
 use crate::feeds::{sha256_hex, sync_all_feeds};
 use crate::flyers::{current_llm_status, sync_all_flyers};
@@ -625,6 +627,234 @@ struct SyncCityRequest {
     max_pages: Option<usize>,
 }
 
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct AssistantPlanRequest {
+    city_id: Option<String>,
+    profile_id: Option<String>,
+    prompt: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct FeedbackEventPayload {
+    intent_key: String,
+    from_name: Option<String>,
+    to_name: String,
+    to_brand: Option<String>,
+    to_pack: Option<String>,
+    to_ean: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct AssistantFeedbackRequest {
+    city_id: Option<String>,
+    profile_id: Option<String>,
+    action: Option<String>,
+    events: Vec<FeedbackEventPayload>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ProfileQuery {
+    profile_id: Option<String>,
+}
+
+async fn handle_assistant_plan(
+    State(state): State<AppState>,
+    Json(payload): Json<AssistantPlanRequest>,
+) -> impl IntoResponse {
+    if payload.prompt.trim().is_empty() {
+        return json_err(StatusCode::BAD_REQUEST, "Diga o que você precisa comprar.");
+    }
+    let city_id = payload.city_id.unwrap_or_else(|| "curitiba-pr".to_string());
+    let profile_id = payload
+        .profile_id
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or_else(|| "default".to_string());
+
+    let prefs = {
+        let db = state.db.clone();
+        let pid = profile_id.clone();
+        tokio::task::spawn_blocking(move || {
+            let conn = db.lock().expect("db lock poisoned");
+            list_user_preferences(&conn, &pid)
+        })
+        .await
+        .ok()
+        .and_then(|r| r.ok())
+        .unwrap_or_default()
+    };
+
+    let client = match build_http_client() {
+        Ok(c) => c,
+        Err(e) => return json_err(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
+    };
+
+    let (summary, model, engine, intents) =
+        interpret_prompt_auto(&client, &payload.prompt, &prefs).await;
+
+    let db1 = state.db.clone();
+    let city1 = city_id.clone();
+    let prof1 = profile_id.clone();
+    let sum1 = summary.clone();
+    let eng1 = engine.clone();
+    let mod1 = model.clone();
+    let intents1 = intents.clone();
+
+    let first_res = tokio::task::spawn_blocking(move || {
+        let conn = db1.lock().expect("db lock poisoned");
+        resolve_smart_basket_sync(&conn, &city1, &prof1, sum1, eng1, mod1, intents1)
+    })
+    .await;
+
+    let mut plan = match first_res {
+        Ok(Ok(p)) => p,
+        Ok(Err(e)) => return json_err(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
+        Err(e) => return json_err(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
+    };
+
+    // Camada 3 (sob demanda): para ate 2 itens nao encontrados na cidade
+    let missing_queries: Vec<String> = plan
+        .items
+        .iter()
+        .filter(|it| it.chosen.is_none())
+        .take(2)
+        .map(|it| it.query_used.clone())
+        .collect();
+
+    let mut fetched_any = false;
+    for mq in missing_queries {
+        let should_fetch = {
+            let mut cache = state.on_demand_cache.lock().expect("cache lock poisoned");
+            check_and_mark_on_demand(&mut cache, &city_id, &mq, Utc::now())
+        };
+        if should_fetch {
+            if let Ok(_permit) = state.on_demand_sem.acquire().await {
+                if let Ok(added) = fetch_on_demand_query(state.db.clone(), &city_id, &mq).await {
+                    if added > 0 {
+                        fetched_any = true;
+                    }
+                }
+            }
+        }
+    }
+
+    if fetched_any {
+        let db2 = state.db.clone();
+        let city2 = city_id.clone();
+        let prof2 = profile_id.clone();
+        if let Ok(Ok(refreshed)) = tokio::task::spawn_blocking(move || {
+            let conn = db2.lock().expect("db lock poisoned");
+            resolve_smart_basket_sync(&conn, &city2, &prof2, summary, engine, model, intents)
+        })
+        .await
+        {
+            plan = refreshed;
+        }
+    }
+
+    (StatusCode::OK, Json(serde_json::to_value(plan).unwrap())).into_response()
+}
+
+async fn handle_assistant_feedback(
+    State(state): State<AppState>,
+    Json(payload): Json<AssistantFeedbackRequest>,
+) -> impl IntoResponse {
+    let city_id = payload.city_id.unwrap_or_else(|| "curitiba-pr".to_string());
+    let profile_id = payload
+        .profile_id
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or_else(|| "default".to_string());
+    let action = payload.action.unwrap_or_else(|| "swap".to_string());
+    let now_iso = Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
+
+    let db = state.db.clone();
+    let res = tokio::task::spawn_blocking(move || {
+        let conn = db.lock().expect("db lock poisoned");
+        for ev in &payload.events {
+            record_preference_feedback(
+                &conn,
+                &profile_id,
+                &city_id,
+                &ev.intent_key,
+                &action,
+                ev.from_name.as_deref(),
+                &ev.to_name,
+                ev.to_brand.as_deref(),
+                ev.to_pack.as_deref(),
+                ev.to_ean.as_deref(),
+                &now_iso,
+            )?;
+        }
+        let prefs = list_user_preferences(&conn, &profile_id)?;
+        Ok::<usize, rusqlite::Error>(prefs.len())
+    })
+    .await;
+
+    match res {
+        Ok(Ok(count)) => (
+            StatusCode::OK,
+            Json(serde_json::json!({ "ok": true, "learnedCount": count })),
+        )
+            .into_response(),
+        Ok(Err(e)) => json_err(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
+        Err(e) => json_err(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
+    }
+}
+
+async fn handle_list_preferences(
+    State(state): State<AppState>,
+    Query(q): Query<ProfileQuery>,
+) -> impl IntoResponse {
+    let profile_id = q
+        .profile_id
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or_else(|| "default".to_string());
+    let db = state.db.clone();
+    let res = tokio::task::spawn_blocking(move || {
+        let conn = db.lock().expect("db lock poisoned");
+        list_user_preferences(&conn, &profile_id)
+    })
+    .await;
+    match res {
+        Ok(Ok(prefs)) => (
+            StatusCode::OK,
+            Json(serde_json::json!({ "preferences": prefs })),
+        )
+            .into_response(),
+        Ok(Err(e)) => json_err(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
+        Err(e) => json_err(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
+    }
+}
+
+async fn handle_delete_preference(
+    State(state): State<AppState>,
+    AxumPath(intent_key): AxumPath<String>,
+    Query(q): Query<ProfileQuery>,
+) -> impl IntoResponse {
+    let profile_id = q
+        .profile_id
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or_else(|| "default".to_string());
+    let db = state.db.clone();
+    let res = tokio::task::spawn_blocking(move || {
+        let conn = db.lock().expect("db lock poisoned");
+        delete_user_preference(&conn, &profile_id, &intent_key)
+    })
+    .await;
+    match res {
+        Ok(Ok(deleted)) => (
+            StatusCode::OK,
+            Json(serde_json::json!({ "ok": deleted > 0 })),
+        )
+            .into_response(),
+        Ok(Err(e)) => json_err(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
+        Err(e) => json_err(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
+    }
+}
+
 async fn handle_list_feeds(
     State(state): State<AppState>,
     Query(q): Query<CityQuery>,
@@ -822,6 +1052,10 @@ pub fn build_router(state: AppState) -> Router {
         .route("/api/cities", get(handle_cities))
         .route("/api/stats", get(handle_stats))
         .route("/api/suggest", get(handle_suggest))
+        .route("/api/assistant/plan", post(handle_assistant_plan))
+        .route("/api/assistant/feedback", post(handle_assistant_feedback))
+        .route("/api/assistant/preferences", get(handle_list_preferences))
+        .route("/api/assistant/preferences/{intentKey}", delete(handle_delete_preference))
         .route("/api/b2b/insights", get(handle_b2b))
         .route("/api/compare", post(handle_compare))
         .route("/api/crawl", post(handle_crawl))

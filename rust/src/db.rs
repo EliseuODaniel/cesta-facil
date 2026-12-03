@@ -2,6 +2,7 @@ use crate::normalizer::normalize_text;
 use crate::stores::StoreConfig;
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::Serialize;
+use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -200,6 +201,19 @@ pub struct ProductSuggestion {
     pub label: String,
     pub min_price_cents: i64,
     pub store_count: i64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UserPreferenceRow {
+    pub intent_key: String,
+    pub preferred_brand: Option<String>,
+    pub preferred_pack: Option<String>,
+    pub preferred_ean: Option<String>,
+    pub preferred_name: Option<String>,
+    pub accept_count: i64,
+    pub swap_count: i64,
+    pub updated_at: String,
 }
 
 pub fn default_db_path() -> PathBuf {
@@ -412,6 +426,38 @@ fn configure_and_init(conn: &Connection) -> rusqlite::Result<()> {
         VALUES
           ('flyer-cwb-rioverde', 'curitiba-pr', 'cwb-rioverde', 'Rio Verde', 'https://www.rederioverde.com.br/ofertas', 1),
           ('flyer-cwb-max', 'curitiba-pr', 'cwb-maxatacadista', 'Max Atacadista', 'https://www.maxatacadista.com.br/lojas/encartes-e-videos/', 1);
+
+        CREATE TABLE IF NOT EXISTS user_preferences (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          profile_id TEXT NOT NULL,
+          intent_key TEXT NOT NULL,
+          preferred_brand TEXT,
+          preferred_pack TEXT,
+          preferred_ean TEXT,
+          preferred_name TEXT,
+          accept_count INTEGER NOT NULL DEFAULT 0,
+          swap_count INTEGER NOT NULL DEFAULT 0,
+          updated_at TEXT NOT NULL,
+          UNIQUE(profile_id, intent_key)
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_user_prefs_profile ON user_preferences(profile_id);
+
+        CREATE TABLE IF NOT EXISTS preference_events (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          profile_id TEXT NOT NULL,
+          city_id TEXT NOT NULL,
+          intent_key TEXT NOT NULL,
+          action TEXT NOT NULL,
+          from_name TEXT,
+          to_name TEXT NOT NULL,
+          to_brand TEXT,
+          to_pack TEXT,
+          to_ean TEXT,
+          created_at TEXT NOT NULL
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_pref_events_intent ON preference_events(intent_key, created_at);
         ",
     )
 }
@@ -1424,4 +1470,155 @@ pub fn suggest_products(
         })
     })?;
     rows.collect()
+}
+
+pub fn list_user_preferences(
+    conn: &Connection,
+    profile_id: &str,
+) -> rusqlite::Result<Vec<UserPreferenceRow>> {
+    let mut stmt = conn.prepare(
+        "SELECT intent_key, preferred_brand, preferred_pack, preferred_ean,
+                preferred_name, accept_count, swap_count, updated_at
+         FROM user_preferences
+         WHERE profile_id = ?1
+         ORDER BY updated_at DESC",
+    )?;
+    let rows = stmt.query_map(params![profile_id], |r| {
+        Ok(UserPreferenceRow {
+            intent_key: r.get(0)?,
+            preferred_brand: r.get(1)?,
+            preferred_pack: r.get(2)?,
+            preferred_ean: r.get(3)?,
+            preferred_name: r.get(4)?,
+            accept_count: r.get(5)?,
+            swap_count: r.get(6)?,
+            updated_at: r.get(7)?,
+        })
+    })?;
+    rows.collect()
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn record_preference_feedback(
+    conn: &Connection,
+    profile_id: &str,
+    city_id: &str,
+    intent_key: &str,
+    action: &str,
+    from_name: Option<&str>,
+    to_name: &str,
+    to_brand: Option<&str>,
+    to_pack: Option<&str>,
+    to_ean: Option<&str>,
+    now_iso: &str,
+) -> rusqlite::Result<()> {
+    let clean_intent = normalize_text(intent_key);
+    let clean_to_name = to_name.trim();
+    if clean_intent.is_empty() || clean_to_name.is_empty() {
+        return Ok(());
+    }
+    let norm_brand = to_brand.map(|s| s.trim()).filter(|s| !s.is_empty());
+    let norm_pack = to_pack.map(|s| s.trim()).filter(|s| !s.is_empty());
+    let norm_ean = to_ean.map(|s| s.trim()).filter(|s| !s.is_empty());
+
+    conn.execute(
+        "INSERT INTO preference_events (
+           profile_id, city_id, intent_key, action, from_name, to_name, to_brand, to_pack, to_ean, created_at
+         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+        params![
+            profile_id,
+            city_id,
+            clean_intent,
+            action,
+            from_name,
+            clean_to_name,
+            norm_brand,
+            norm_pack,
+            norm_ean,
+            now_iso
+        ],
+    )?;
+
+    if action == "swap" {
+        conn.execute(
+            "INSERT INTO user_preferences (
+               profile_id, intent_key, preferred_brand, preferred_pack, preferred_ean,
+               preferred_name, accept_count, swap_count, updated_at
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, 1, 1, ?7)
+             ON CONFLICT(profile_id, intent_key) DO UPDATE SET
+               preferred_brand = excluded.preferred_brand,
+               preferred_pack = excluded.preferred_pack,
+               preferred_ean = excluded.preferred_ean,
+               preferred_name = excluded.preferred_name,
+               accept_count = user_preferences.accept_count + 1,
+               swap_count = user_preferences.swap_count + 1,
+               updated_at = excluded.updated_at",
+            params![
+                profile_id,
+                clean_intent,
+                norm_brand,
+                norm_pack,
+                norm_ean,
+                clean_to_name,
+                now_iso
+            ],
+        )?;
+    } else {
+        conn.execute(
+            "INSERT INTO user_preferences (
+               profile_id, intent_key, preferred_brand, preferred_pack, preferred_ean,
+               preferred_name, accept_count, swap_count, updated_at
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, 1, 0, ?7)
+             ON CONFLICT(profile_id, intent_key) DO UPDATE SET
+               preferred_brand = COALESCE(user_preferences.preferred_brand, excluded.preferred_brand),
+               preferred_pack = COALESCE(user_preferences.preferred_pack, excluded.preferred_pack),
+               preferred_ean = COALESCE(user_preferences.preferred_ean, excluded.preferred_ean),
+               preferred_name = COALESCE(user_preferences.preferred_name, excluded.preferred_name),
+               accept_count = user_preferences.accept_count + 1,
+               updated_at = excluded.updated_at",
+            params![
+                profile_id,
+                clean_intent,
+                norm_brand,
+                norm_pack,
+                norm_ean,
+                clean_to_name,
+                now_iso
+            ],
+        )?;
+    }
+    Ok(())
+}
+
+pub fn delete_user_preference(
+    conn: &Connection,
+    profile_id: &str,
+    intent_key: &str,
+) -> rusqlite::Result<usize> {
+    let clean_intent = normalize_text(intent_key);
+    conn.execute(
+        "DELETE FROM user_preferences WHERE profile_id = ?1 AND intent_key = ?2",
+        params![profile_id, clean_intent],
+    )
+}
+
+pub fn get_global_choice_counts(
+    conn: &Connection,
+    intent_key: &str,
+) -> rusqlite::Result<HashMap<String, i64>> {
+    let clean_intent = normalize_text(intent_key);
+    let mut map = HashMap::new();
+    let mut stmt = conn.prepare(
+        "SELECT LOWER(TRIM(to_name)), COUNT(*)
+         FROM preference_events
+         WHERE intent_key = ?1
+         GROUP BY LOWER(TRIM(to_name))",
+    )?;
+    let rows = stmt.query_map(params![clean_intent], |r| {
+        Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?))
+    })?;
+    for row in rows.flatten() {
+        map.insert(row.0, row.1);
+    }
+    Ok(map)
 }

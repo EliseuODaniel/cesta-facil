@@ -2,7 +2,7 @@
 
 Comparador de cestas de supermercado em **Rust (`1.100.1`) + SQLite WAL/FTS5 + PWA Mobile-First**, compilado em um único binário standalone de **`8,09 MB`** (`cesta-curitiba.exe`):
 
-- **App do Consumidor (`/`):** PWA calmo e didático para usuários comuns (`Lista` com autocomplete, `Onde Comprar` com comparação e checklist na loja, e `Minhas Notas` para cupons fiscais), preparado para empacotamento mobile com **Capacitor / TWA** (`window.CESTA_API_BASE`).
+- **App do Consumidor (`/`):** PWA calmo e didático com **Assistente Inteligente** (camada LLM / semântica local que interpreta pedidos naturais, escolhe produtos equivalentes mais vendidos na cidade, permite troca em 1 toque e aprende marcas/tamanhos preferidos do usuário via feedback evolutivo), comparação de mercados, checklist na loja e leitor de cupons (`Minhas Notas`). Preparado para **Capacitor / TWA** (`window.CESTA_API_BASE`).
 - **Console Operacional & B2B (`/admin`):** monitoramento do motor Rust, diagnóstico multi-CEP, cadastro de feeds de afiliados, fontes de encartes IA e inteligência competitiva.
 
 ---

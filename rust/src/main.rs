@@ -1,3 +1,4 @@
+mod assistant;
 mod collector;
 mod db;
 mod feeds;
@@ -869,5 +870,77 @@ mod tests {
             "Farinha de Amendoa",
             t0 + chrono::Duration::hours(6) + chrono::Duration::seconds(1)
         ));
+    }
+
+    #[test]
+    fn test_assistant_resolution_and_learning_loop() {
+        let mut conn = open_memory_db().unwrap();
+        seed_stores_and_coupons(&mut conn, ALL_STORES).unwrap();
+
+        upsert_products_batch(
+            &mut conn,
+            &[
+                // Camil 5kg aparece em 2 lojas -> deve vencer inicialmente como "Mais popular"
+                make_prod("cwb-muffato", "m1", Some("7896006711117"), "Arroz Branco Camil 5kg", 2690),
+                make_prod("cwb-festval", "f1", Some("7896006711117"), "Arroz Branco Camil 5kg", 2890),
+                // Tio Joao 5kg aparece em 1 loja
+                make_prod("cwb-angeloni", "a1", Some("7893500020158"), "Arroz Branco Tio João 5kg", 2990),
+                // Cafe
+                make_prod("cwb-muffato", "m2", Some("7891000010011"), "Café Torrado Melitta 500g", 1990),
+                make_prod("cwb-festval", "f2", Some("7891000010011"), "Café Torrado Melitta 500g", 2150),
+            ],
+        )
+        .unwrap();
+
+        let (summary, intents) = crate::assistant::interpret_prompt_local("arroz e cafe");
+        assert_eq!(intents.len(), 2);
+
+        let plan1 = crate::assistant::resolve_smart_basket_sync(
+            &conn,
+            "curitiba-pr",
+            "user-test-1",
+            summary.clone(),
+            "smart_local".to_string(),
+            None,
+            intents.clone(),
+        )
+        .unwrap();
+        let arroz1 = plan1.items[0].chosen.as_ref().unwrap();
+        assert_eq!(arroz1.raw_name, "Arroz Branco Camil 5kg");
+        assert_eq!(arroz1.reason_badge, "Mais popular");
+        assert!(!plan1.items[0].learned_applied);
+        assert!(!plan1.items[0].alternatives.is_empty());
+
+        // Usuario troca para Tio Joao 5kg -> feedback positivo evolutivo
+        crate::db::record_preference_feedback(
+            &conn,
+            "user-test-1",
+            "curitiba-pr",
+            &plan1.items[0].intent_key,
+            "swap",
+            Some(&arroz1.raw_name),
+            "Arroz Branco Tio João 5kg",
+            Some("Tio João"),
+            Some("5kg"),
+            Some("7893500020158"),
+            "2026-12-03T20:00:00Z",
+        )
+        .unwrap();
+
+        let plan2 = crate::assistant::resolve_smart_basket_sync(
+            &conn,
+            "curitiba-pr",
+            "user-test-1",
+            summary,
+            "smart_local".to_string(),
+            None,
+            intents,
+        )
+        .unwrap();
+        assert_eq!(plan2.learned_preferences_count, 1);
+        let arroz2 = plan2.items[0].chosen.as_ref().unwrap();
+        assert_eq!(arroz2.raw_name, "Arroz Branco Tio João 5kg");
+        assert_eq!(arroz2.reason_badge, "Sua escolha habitual");
+        assert!(plan2.items[0].learned_applied);
     }
 }

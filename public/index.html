@@ -420,6 +420,143 @@
     .del-btn:hover { background: var(--danger-soft); color: var(--danger); }
 
     /* Category browser & Specific item picker */
+    .assistant-box {
+      width: 100%;
+      min-height: 68px;
+      padding: 12px 14px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      font-size: 0.96rem;
+      line-height: 1.45;
+      resize: vertical;
+      margin-top: 10px;
+    }
+    .assistant-box::placeholder { color: var(--text-muted); }
+    .assistant-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-top: 10px;
+    }
+    .learned-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 5px 11px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text-muted);
+      font-size: 0.78rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .learned-pill:hover { border-color: var(--accent); color: var(--accent); }
+    .smart-row {
+      padding: 12px 0;
+      border-bottom: 1px solid var(--border);
+    }
+    .smart-row:last-child { border-bottom: 0; }
+    .smart-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .smart-head-info {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+      flex: 1;
+    }
+    .smart-intent {
+      font-weight: 700;
+      font-size: 0.95rem;
+    }
+    .reason-badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 0.72rem;
+      font-weight: 650;
+      background: var(--surface-2);
+      color: var(--text-muted);
+    }
+    .reason-badge.learned {
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+    .smart-chosen-line {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-top: 6px;
+    }
+    .smart-chosen-meta {
+      font-size: 0.84rem;
+      color: var(--text-muted);
+      min-width: 0;
+      flex: 1;
+    }
+    .smart-chosen-meta strong { color: var(--text); font-weight: 600; }
+    .swap-btn {
+      min-height: 32px;
+      padding: 4px 11px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      font-size: 0.78rem;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .swap-btn:hover { border-color: var(--accent); color: var(--accent); }
+    .swap-drawer {
+      margin-top: 8px;
+      padding: 10px;
+      border-radius: var(--radius-sm);
+      background: var(--bg);
+      border: 1px solid var(--border);
+      display: grid;
+      gap: 6px;
+    }
+    .swap-option {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 8px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      text-align: left;
+      cursor: pointer;
+    }
+    .swap-option:hover { border-color: var(--accent); }
+    .more-options-details {
+      margin-top: 12px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      background: var(--surface);
+      padding: 12px 15px;
+    }
+    .more-options-details summary {
+      cursor: pointer;
+      font-size: 0.88rem;
+      font-weight: 600;
+      color: var(--text-muted);
+    }
     .cat-section {
       margin-top: 14px;
       padding-top: 12px;
@@ -1007,47 +1144,75 @@
     <section id="panel-lista" class="panel active" aria-labelledby="nav-lista">
       <div class="steps-strip">
         <div class="steps-flow">
-          <span><strong>1.</strong> Monte sua lista</span>
+          <span><strong>1.</strong> Diga o que precisa</span>
           <span>·</span>
-          <span><strong>2.</strong> Compare mercados</span>
+          <span><strong>2.</strong> Revise em 1 toque</span>
           <span>·</span>
-          <span><strong>3.</strong> Economize na loja</span>
+          <span><strong>3.</strong> Veja o mais barato</span>
         </div>
         <span id="coverageBadge" class="coverage-note">Pesquisando preços…</span>
       </div>
 
       <div class="card">
-        <h2>O que você precisa comprar?</h2>
-        <p class="sub">Digite o produto ou navegue pelas categorias para escolher genérico ou marca específica.</p>
-        <form id="addForm" class="add-box" autocomplete="off">
-          <input id="itemInput" class="add-input" type="text" placeholder="Ex: arroz 5kg, leite integral, café..." aria-label="Nome do produto" />
-          <button class="btn btn-primary" type="submit">Adicionar</button>
-          <div id="suggestMenu" class="suggest-menu" role="listbox" aria-label="Sugestões de produtos"></div>
-        </form>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+          <h2 style="margin:0;">O que você precisa comprar?</h2>
+          <button id="openLearnedBtn" type="button" class="learned-pill">O que aprendi (0)</button>
+        </div>
+        <p class="sub">Escreva de forma natural ou escolha um atalho. Eu escolho os mais vendidos e aprendo suas marcas preferidas.</p>
 
-        <div class="cat-section">
-          <div id="catTabs" class="cat-tabs" role="tablist" aria-label="Categorias de supermercado"></div>
-          <div id="catItemsGrid" class="cat-items-grid"></div>
-          <div id="specificDrawer" class="specific-drawer" aria-live="polite"></div>
+        <textarea id="promptInput" class="assistant-box" placeholder="Ex: compra da semana, ou arroz, feijão, 4 leite sem lactose, café e detergente"></textarea>
+
+        <div class="chips-wrap" aria-label="Atalhos rápidos">
+          <button type="button" class="chip smart-shortcut" data-prompt="Compra da semana">Compra da semana</button>
+          <button type="button" class="chip smart-shortcut" data-prompt="Cesta básica">Cesta básica</button>
+          <button type="button" class="chip smart-shortcut" data-prompt="Café da manhã">Café da manhã</button>
+          <button type="button" class="chip smart-shortcut" data-prompt="Churrasco">Churrasco</button>
+          <button type="button" class="chip smart-shortcut" data-prompt="Limpeza">Limpeza</button>
+        </div>
+
+        <div class="assistant-bar">
+          <button id="planSmartBtn" type="button" class="btn btn-primary btn-block">
+            Montar lista inteligente ✨
+          </button>
         </div>
       </div>
 
       <div class="card">
         <div class="basket-header">
-          <h3 id="basketTitle" style="margin:0;">Sua lista (0 itens)</h3>
+          <div>
+            <h3 id="basketTitle" style="margin:0;">Sua lista sugerida (0 itens)</h3>
+            <p id="assistantSummary" class="sub" style="font-size:0.8rem;margin-top:2px;"></p>
+          </div>
           <button id="clearListBtn" type="button" class="btn-ghost">Limpar tudo</button>
         </div>
         <ul id="basketList" class="basket-list"></ul>
         <p id="emptyListMsg" class="sub" style="display:none;padding:12px 0;">
-          Sua lista está vazia. Adicione produtos acima ou carregue uma lista pronta.
+          Sua lista está vazia. Diga o que precisa acima ou toque em um atalho.
         </p>
 
         <div class="secondary-bar">
-          <button id="openWaBtn" type="button" class="btn btn-secondary">Colar lista do WhatsApp</button>
-          <button id="openPresetsBtn" type="button" class="btn btn-secondary">Listas prontas</button>
+          <button id="openWaBtn" type="button" class="btn btn-secondary">Colar do WhatsApp</button>
+          <button id="openPresetsBtn" type="button" class="btn btn-secondary">Listas salvas</button>
           <button id="saveCurrentListBtn" type="button" class="btn btn-secondary">Salvar esta lista</button>
         </div>
       </div>
+
+      <details class="more-options-details">
+        <summary>Adicionar item manual ou navegar pelas 8 categorias</summary>
+        <div style="margin-top:10px;">
+          <form id="addForm" class="add-box" autocomplete="off">
+            <input id="itemInput" class="add-input" type="text" placeholder="Ex: arroz 5kg, leite integral, café..." aria-label="Nome do produto" />
+            <button class="btn btn-primary" type="submit">Adicionar</button>
+            <div id="suggestMenu" class="suggest-menu" role="listbox" aria-label="Sugestões de produtos"></div>
+          </form>
+
+          <div class="cat-section">
+            <div id="catTabs" class="cat-tabs" role="tablist" aria-label="Categorias de supermercado"></div>
+            <div id="catItemsGrid" class="cat-items-grid"></div>
+            <div id="specificDrawer" class="specific-drawer" aria-live="polite"></div>
+          </div>
+        </div>
+      </details>
 
       <div class="sticky-cta-wrap">
         <button id="compareNowBtn" type="button" class="btn btn-primary btn-block">
@@ -1251,6 +1416,18 @@
     </div>
   </div>
 
+  <!-- MODAL PREFERÊNCIAS APRENDIDAS -->
+  <div id="learnedModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="learnedModalTitle">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="learnedModalTitle" style="margin:0;">O que o Cesta Fácil aprendeu com você</h3>
+        <button type="button" class="btn-ghost modal-close" data-close="learnedModal">✕</button>
+      </div>
+      <p class="sub" style="margin-bottom:10px;">Quando você troca um produto na revisão ou confirma suas compras, eu guardo sua marca e tamanho preferidos para as próximas listas.</p>
+      <div id="learnedListWrap" class="sub">Nenhuma preferência salva ainda.</div>
+    </div>
+  </div>
+
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <script>
@@ -1366,14 +1543,27 @@
       },
     ];
 
+    function getOrCreateProfileId() {
+      let pid = localStorage.getItem("cesta_profile_id");
+      if (!pid) {
+        pid = "usr-" + Math.random().toString(36).slice(2, 10) + "-" + Date.now().toString(36);
+        localStorage.setItem("cesta_profile_id", pid);
+      }
+      return pid;
+    }
+
     const state = {
       city: localStorage.getItem("cesta_city") || "curitiba-pr",
+      profileId: getOrCreateProfileId(),
       mode: localStorage.getItem("cesta_mode") || "equivalente",
       transportReais: Number(localStorage.getItem("cesta_transport") || "12"),
       activeCategory: "essenciais",
       specificQuery: null,
       specificResults: [],
       specificLoading: false,
+      openSwapIdx: null,
+      assistantSummary: "",
+      learnedCount: 0,
       basket: [],
       comparison: null,
       checklistStoreId: null,
@@ -1479,22 +1669,24 @@
 
     /* Persistência da lista por cidade */
     function listStorageKey() {
-      return `cesta_consumer_list_v1_${state.city}`;
+      return `cesta_consumer_list_v2_${state.city}`;
     }
     function checkedStorageKey() {
       return `cesta_consumer_checked_v1_${state.city}`;
     }
     function loadBasketFromStorage() {
+      state.openSwapIdx = null;
+      let hadSaved = false;
       try {
         const raw = localStorage.getItem(listStorageKey());
         if (raw) {
+          hadSaved = true;
           const parsed = JSON.parse(raw);
           if (Array.isArray(parsed)) {
             state.basket = parsed.filter((x) => x && typeof x.name === "string" && x.name.trim());
           }
         } else {
           state.basket = PRESETS.cesta.map((x) => ({ ...x }));
-          saveBasketToStorage();
         }
         state.checkedMap = JSON.parse(localStorage.getItem(checkedStorageKey()) || "{}") || {};
       } catch {
@@ -1502,30 +1694,189 @@
         state.checkedMap = {};
       }
       renderBasket();
+      if (!hadSaved) {
+        buildSmartPlan("Cesta básica", false);
+      }
     }
     function saveBasketToStorage() {
       localStorage.setItem(listStorageKey(), JSON.stringify(state.basket));
     }
 
-    function addItemToBasket(rawName, qty = 1) {
+    function addItemToBasket(rawName, qty = 1, intentKey = null) {
       const clean = String(rawName || "").trim();
       if (!clean) return;
       const existing = state.basket.find((i) => i.name.toLowerCase() === clean.toLowerCase());
       if (existing) {
         existing.qty = Math.min(30, existing.qty + qty);
       } else {
-        state.basket.push({ name: clean, qty: Math.max(1, Math.min(30, qty)) });
+        state.basket.push({
+          name: clean,
+          compareQuery: clean,
+          intentKey: intentKey || clean.toLowerCase(),
+          qty: Math.max(1, Math.min(30, qty)),
+          chosen: null,
+          alternatives: [],
+          learnedApplied: false,
+        });
       }
       saveBasketToStorage();
       renderBasket();
     }
+
+    async function loadLearnedPrefsCount() {
+      try {
+        const res = await fetch(
+          apiUrl(`/api/assistant/preferences?profileId=${encodeURIComponent(state.profileId)}`),
+        );
+        if (!res.ok) return [];
+        const data = await res.json();
+        const prefs = data.preferences || [];
+        state.learnedCount = prefs.length;
+        const btn = document.getElementById("openLearnedBtn");
+        if (btn) btn.textContent = `O que aprendi (${prefs.length})`;
+        return prefs;
+      } catch {
+        return [];
+      }
+    }
+
+    async function sendPreferenceFeedback(action, events) {
+      if (!events || !events.length) return;
+      try {
+        const res = await fetch(apiUrl("/api/assistant/feedback"), {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            cityId: state.city,
+            profileId: state.profileId,
+            action,
+            events,
+          }),
+        });
+        if (res.ok) {
+          const data = await res.json();
+          if (typeof data.learnedCount === "number") {
+            state.learnedCount = data.learnedCount;
+            const btn = document.getElementById("openLearnedBtn");
+            if (btn) btn.textContent = `O que aprendi (${data.learnedCount})`;
+          }
+        }
+      } catch {
+        // feedback silencioso
+      }
+    }
+
+    async function buildSmartPlan(promptText, showFeedbackToast = true) {
+      const clean = String(promptText || "").trim();
+      if (!clean) return showToast("Diga o que você precisa ou escolha um atalho");
+      const btn = document.getElementById("planSmartBtn");
+      const oldTxt = btn.textContent;
+      btn.disabled = true;
+      btn.textContent = "Escolhendo os mais vendidos…";
+      try {
+        const res = await fetch(apiUrl("/api/assistant/plan"), {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            cityId: state.city,
+            profileId: state.profileId,
+            prompt: clean,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          showToast(data.error || "Não foi possível montar a lista agora");
+          return;
+        }
+        state.openSwapIdx = null;
+        state.assistantSummary = data.summary || "";
+        const sumEl = document.getElementById("assistantSummary");
+        if (sumEl) sumEl.textContent = state.assistantSummary;
+        state.basket = (data.items || []).map((it) => ({
+          name: it.displayLabel,
+          compareQuery: it.compareQuery || it.displayLabel,
+          intentKey: it.intentKey,
+          qty: it.quantity || 1,
+          chosen: it.chosen || null,
+          alternatives: it.alternatives || [],
+          learnedApplied: Boolean(it.learnedApplied),
+        }));
+        if (typeof data.learnedPreferencesCount === "number") {
+          state.learnedCount = data.learnedPreferencesCount;
+          const lbtn = document.getElementById("openLearnedBtn");
+          if (lbtn) lbtn.textContent = `O que aprendi (${data.learnedPreferencesCount})`;
+        }
+        saveBasketToStorage();
+        renderBasket();
+        if (showFeedbackToast) {
+          showToast(`Lista sugerida com ${state.basket.length} itens!`);
+        }
+      } catch {
+        showToast("Erro de conexão ao montar lista");
+      } finally {
+        btn.disabled = false;
+        btn.textContent = oldTxt;
+      }
+    }
+
+    document.getElementById("planSmartBtn").addEventListener("click", () => {
+      buildSmartPlan(document.getElementById("promptInput").value, true);
+    });
+    document.querySelectorAll(".smart-shortcut").forEach((chip) => {
+      chip.addEventListener("click", () => {
+        document.getElementById("promptInput").value = chip.dataset.prompt;
+        buildSmartPlan(chip.dataset.prompt, true);
+      });
+    });
+
+    async function renderLearnedModal() {
+      const wrap = document.getElementById("learnedListWrap");
+      wrap.textContent = "Carregando preferências…";
+      const prefs = await loadLearnedPrefsCount();
+      if (!prefs.length) {
+        wrap.innerHTML = `<p class="sub">Ainda não salvei preferências pessoais. Toque em <strong>Trocar</strong> em qualquer item sugerido ou conclua uma comparação!</p>`;
+        return;
+      }
+      wrap.innerHTML = prefs
+        .map(
+          (p) => `
+          <div class="specific-row" style="margin-bottom:8px;">
+            <div class="specific-info">
+              <div class="specific-title">${esc(p.intentKey)} → ${esc(p.preferredName || p.preferredBrand || "Preferência salva")}</div>
+              <div class="specific-meta" style="color:var(--text-muted);font-weight:500;">
+                ${p.preferredBrand ? `Marca: ${esc(p.preferredBrand)} · ` : ""}${p.preferredPack ? `Tamanho: ${esc(p.preferredPack)} · ` : ""}${p.acceptCount} confirmações
+              </div>
+            </div>
+            <button type="button" class="btn btn-secondary forget-pref-btn" data-intent="${esc(p.intentKey)}" style="min-height:36px;">Esquecer</button>
+          </div>`,
+        )
+        .join("");
+      wrap.querySelectorAll(".forget-pref-btn").forEach((b) => {
+        b.addEventListener("click", async () => {
+          await fetch(
+            apiUrl(`/api/assistant/preferences/${encodeURIComponent(b.dataset.intent)}?profileId=${encodeURIComponent(state.profileId)}`),
+            { method: "DELETE" },
+          );
+          renderLearnedModal();
+          showToast("Preferência removida");
+        });
+      });
+    }
+    document.getElementById("openLearnedBtn").addEventListener("click", () => {
+      openModal("learnedModal");
+      renderLearnedModal();
+    });
 
     function renderBasket() {
       const listEl = document.getElementById("basketList");
       const emptyEl = document.getElementById("emptyListMsg");
       const count = state.basket.length;
       document.getElementById("basketTitle").textContent =
-        count === 1 ? "Sua lista (1 item)" : `Sua lista (${count} itens)`;
+        count === 1 ? "Sua lista sugerida (1 item)" : `Sua lista sugerida (${count} itens)`;
+      const sumEl = document.getElementById("assistantSummary");
+      if (sumEl && !state.assistantSummary) {
+        sumEl.textContent = count > 0 ? "Revise rápido abaixo ou troque por outra marca equivalente." : "";
+      }
       const ctaBtn = document.getElementById("compareNowBtn");
       ctaBtn.textContent =
         count > 0
@@ -1541,18 +1892,71 @@
       }
       emptyEl.style.display = "none";
       listEl.innerHTML = state.basket
-        .map(
-          (item, idx) => `
-          <li class="basket-row">
-            <span class="basket-name">${esc(item.name)}</span>
-            <div class="qty-box" aria-label="Quantidade de ${esc(item.name)}">
-              <button type="button" class="qty-btn qty-dec" data-idx="${idx}" aria-label="Diminuir">−</button>
-              <span class="qty-val num">${item.qty}</span>
-              <button type="button" class="qty-btn qty-inc" data-idx="${idx}" aria-label="Aumentar">+</button>
-            </div>
-            <button type="button" class="del-btn" data-idx="${idx}" aria-label="Remover ${esc(item.name)}">×</button>
-          </li>`,
-        )
+        .map((item, idx) => {
+          const ch = item.chosen;
+          const alts = item.alternatives || [];
+          const badgeHtml = ch
+            ? `<span class="reason-badge ${item.learnedApplied ? "learned" : ""}">${esc(ch.reasonBadge)}</span>`
+            : "";
+          const chosenMetaHtml = ch
+            ? `<div class="smart-chosen-meta">
+                 <strong>${esc(ch.rawName)}</strong> · <span class="num">a partir de ${brl(ch.minPriceCents)}</span> · ${ch.storeCount} ${ch.storeCount === 1 ? "mercado" : "mercados"}
+               </div>`
+            : `<div class="smart-chosen-meta">Buscando melhor equivalente no comparador</div>`;
+          const swapBtnHtml = alts.length
+            ? `<button type="button" class="swap-btn" data-idx="${idx}">${state.openSwapIdx === idx ? "Fechar ▴" : `Trocar (${alts.length}) ▾`}</button>`
+            : "";
+          const swapDrawerHtml =
+            state.openSwapIdx === idx && alts.length
+              ? `<div class="swap-drawer">
+                   <div class="sub" style="font-size:0.78rem;margin-bottom:2px;">Escolha um equivalente — vou lembrar da sua preferência:</div>
+                   ${alts
+                     .map((a, aIdx) => {
+                       const diffTxt =
+                         a.priceDiffCents < 0
+                           ? `<span style="color:var(--accent);font-weight:700;">−${brl(Math.abs(a.priceDiffCents))}</span>`
+                           : a.priceDiffCents > 0
+                             ? `<span>+${brl(a.priceDiffCents)}</span>`
+                             : `<span>Mesmo preço</span>`;
+                       return `
+                         <button type="button" class="swap-option" data-idx="${idx}" data-aidx="${aIdx}">
+                           <div style="min-width:0;flex:1;">
+                             <div style="font-size:0.84rem;font-weight:600;">${esc(a.rawName)}</div>
+                             <div class="sub" style="font-size:0.75rem;">${esc(a.reasonBadge)} · ${a.storeCount} ${a.storeCount === 1 ? "mercado" : "mercados"}</div>
+                           </div>
+                           <div style="text-align:right;flex-shrink:0;">
+                             <div class="num" style="font-weight:700;font-size:0.86rem;">${brl(a.minPriceCents)}</div>
+                             <div class="num" style="font-size:0.73rem;color:var(--text-muted);">${diffTxt}</div>
+                           </div>
+                         </button>`;
+                     })
+                     .join("")}
+                 </div>`
+              : "";
+
+          return `
+            <li class="smart-row">
+              <div class="smart-top">
+                <div class="smart-head-info">
+                  <span class="smart-intent">${esc(item.name)}</span>
+                  ${badgeHtml}
+                </div>
+                <div style="display:flex;align-items:center;gap:4px;flex-shrink:0;">
+                  <div class="qty-box" aria-label="Quantidade de ${esc(item.name)}">
+                    <button type="button" class="qty-btn qty-dec" data-idx="${idx}" aria-label="Diminuir">−</button>
+                    <span class="qty-val num">${item.qty}</span>
+                    <button type="button" class="qty-btn qty-inc" data-idx="${idx}" aria-label="Aumentar">+</button>
+                  </div>
+                  <button type="button" class="del-btn" data-idx="${idx}" aria-label="Remover ${esc(item.name)}">×</button>
+                </div>
+              </div>
+              <div class="smart-chosen-line">
+                ${chosenMetaHtml}
+                ${swapBtnHtml}
+              </div>
+              ${swapDrawerHtml}
+            </li>`;
+        })
         .join("");
 
       listEl.querySelectorAll(".qty-dec").forEach((b) => {
@@ -1562,6 +1966,7 @@
             state.basket[i].qty -= 1;
           } else {
             state.basket.splice(i, 1);
+            if (state.openSwapIdx === i) state.openSwapIdx = null;
           }
           saveBasketToStorage();
           renderBasket();
@@ -1577,9 +1982,61 @@
       });
       listEl.querySelectorAll(".del-btn").forEach((b) => {
         b.addEventListener("click", () => {
-          state.basket.splice(Number(b.dataset.idx), 1);
+          const i = Number(b.dataset.idx);
+          state.basket.splice(i, 1);
+          if (state.openSwapIdx === i) state.openSwapIdx = null;
           saveBasketToStorage();
           renderBasket();
+        });
+      });
+      listEl.querySelectorAll(".swap-btn").forEach((b) => {
+        b.addEventListener("click", () => {
+          const i = Number(b.dataset.idx);
+          state.openSwapIdx = state.openSwapIdx === i ? null : i;
+          renderBasket();
+        });
+      });
+      listEl.querySelectorAll(".swap-option").forEach((b) => {
+        b.addEventListener("click", () => {
+          const i = Number(b.dataset.idx);
+          const ai = Number(b.dataset.aidx);
+          const row = state.basket[i];
+          if (!row || !row.alternatives?.[ai]) return;
+          const picked = row.alternatives[ai];
+          const prev = row.chosen;
+          const nextAlts = row.alternatives.filter((_, k) => k !== ai);
+          if (prev) {
+            nextAlts.unshift({
+              ...prev,
+              priceDiffCents: prev.minPriceCents - picked.minPriceCents,
+              reasonBadge: "Anterior",
+            });
+          }
+          row.chosen = {
+            ...picked,
+            reasonBadge: "Sua escolha habitual",
+            priceDiffCents: 0,
+          };
+          row.alternatives = nextAlts.map((x) => ({
+            ...x,
+            priceDiffCents: x.minPriceCents - picked.minPriceCents,
+          }));
+          row.compareQuery = picked.rawName;
+          row.learnedApplied = true;
+          state.openSwapIdx = null;
+          saveBasketToStorage();
+          renderBasket();
+          sendPreferenceFeedback("swap", [
+            {
+              intentKey: row.intentKey || row.name,
+              fromName: prev?.rawName || null,
+              toName: picked.rawName,
+              toBrand: picked.brand || null,
+              toPack: picked.packLabel || null,
+              toEan: picked.ean || null,
+            },
+          ]);
+          showToast(`Anotado! Da próxima vez já sugiro ${picked.brand || picked.rawName}.`);
         });
       });
       renderCategoryItems();
@@ -1938,9 +2395,27 @@
       btn.disabled = true;
       btn.textContent = "Calculando menor preço…";
       try {
+        // Reforco positivo dos itens confirmados para comparacao
+        const confirmEvents = state.basket
+          .filter((i) => i.chosen && i.intentKey)
+          .map((i) => ({
+            intentKey: i.intentKey,
+            fromName: null,
+            toName: i.chosen.rawName,
+            toBrand: i.chosen.brand || null,
+            toPack: i.chosen.packLabel || null,
+            toEan: i.chosen.ean || null,
+          }));
+        if (confirmEvents.length) {
+          sendPreferenceFeedback("confirm", confirmEvents);
+        }
+
         const payload = {
           cityId: state.city,
-          items: state.basket.map((i) => (i.qty > 1 ? `${i.qty} ${i.name}` : i.name)),
+          items: state.basket.map((i) => {
+            const q = i.compareQuery || i.name;
+            return i.qty > 1 ? `${i.qty} ${q}` : q;
+          }),
           mode: state.mode,
           transportCostReais: state.transportReais,
         };
@@ -2521,6 +2996,7 @@
     /* Inicialização */
     renderCategoryTabs();
     loadBasketFromStorage();
+    loadLearnedPrefsCount();
     loadCoverageStats();
     renderComparison();
   </script>
