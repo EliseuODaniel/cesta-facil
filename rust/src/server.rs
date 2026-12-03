@@ -692,7 +692,7 @@ async fn handle_assistant_plan(
         Err(e) => return json_err(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
     };
 
-    let (summary, model, engine, intents) =
+    let (summary, model, engine, intents, clarifications) =
         interpret_prompt_auto(&client, &payload.prompt, &prefs).await;
 
     let db1 = state.db.clone();
@@ -702,10 +702,11 @@ async fn handle_assistant_plan(
     let eng1 = engine.clone();
     let mod1 = model.clone();
     let intents1 = intents.clone();
+    let clar1 = clarifications.clone();
 
     let first_res = tokio::task::spawn_blocking(move || {
         let conn = db1.lock().expect("db lock poisoned");
-        resolve_smart_basket_sync(&conn, &city1, &prof1, sum1, eng1, mod1, intents1)
+        resolve_smart_basket_sync(&conn, &city1, &prof1, sum1, eng1, mod1, intents1, clar1)
     })
     .await;
 
@@ -747,7 +748,16 @@ async fn handle_assistant_plan(
         let prof2 = profile_id.clone();
         if let Ok(Ok(refreshed)) = tokio::task::spawn_blocking(move || {
             let conn = db2.lock().expect("db lock poisoned");
-            resolve_smart_basket_sync(&conn, &city2, &prof2, summary, engine, model, intents)
+            resolve_smart_basket_sync(
+                &conn,
+                &city2,
+                &prof2,
+                summary,
+                engine,
+                model,
+                intents,
+                clarifications,
+            )
         })
         .await
         {

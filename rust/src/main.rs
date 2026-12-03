@@ -903,6 +903,7 @@ mod tests {
             "smart_local".to_string(),
             None,
             intents.clone(),
+            Vec::new(),
         )
         .unwrap();
         let arroz1 = plan1.items[0].chosen.as_ref().unwrap();
@@ -935,6 +936,7 @@ mod tests {
             "smart_local".to_string(),
             None,
             intents,
+            Vec::new(),
         )
         .unwrap();
         assert_eq!(plan2.learned_preferences_count, 1);
@@ -942,5 +944,83 @@ mod tests {
         assert_eq!(arroz2.raw_name, "Arroz Branco Tio João 5kg");
         assert_eq!(arroz2.reason_badge, "Sua escolha habitual");
         assert!(plan2.items[0].learned_applied);
+    }
+
+    #[test]
+    fn test_clarifications_triggered_and_suppressed_after_learning() {
+        let mut conn = open_memory_db().unwrap();
+        seed_stores_and_coupons(&mut conn, ALL_STORES).unwrap();
+        upsert_products_batch(
+            &mut conn,
+            &[
+                make_prod("cwb-muffato", "b1", None, "Banana Prata 1kg", 699),
+                make_prod("cwb-festval", "b2", None, "Banana Prata 1kg", 799),
+                make_prod("cwb-angeloni", "b3", None, "Banana Nanica 1kg", 549),
+            ],
+        )
+        .unwrap();
+
+        let (summary, intents) = crate::assistant::interpret_prompt_local("banana");
+        let prefs0 = crate::db::list_user_preferences(&conn, "usr-clarify").unwrap();
+        let clars0 = crate::assistant::detect_local_clarifications("banana", &intents, &prefs0);
+        assert_eq!(clars0.len(), 1);
+        assert_eq!(clars0[0].intent_key, "banana");
+        assert!(!clars0[0].quick_options.is_empty());
+
+        let plan0 = crate::assistant::resolve_smart_basket_sync(
+            &conn,
+            "curitiba-pr",
+            "usr-clarify",
+            summary.clone(),
+            "smart_local".to_string(),
+            None,
+            intents.clone(),
+            clars0,
+        )
+        .unwrap();
+        assert_eq!(plan0.clarifications[0].suggested_default, "Banana Prata 1kg");
+
+        // Apos usuario escolher Banana Nanica 1kg, nao deve mais perguntar nas proximas vezes
+        crate::db::record_preference_feedback(
+            &conn,
+            "usr-clarify",
+            "curitiba-pr",
+            "banana",
+            "swap",
+            Some("Banana Prata 1kg"),
+            "Banana Nanica 1kg",
+            None,
+            Some("1kg"),
+            None,
+            "2026-12-03T20:35:00Z",
+        )
+        .unwrap();
+        let prefs1 = crate::db::list_user_preferences(&conn, "usr-clarify").unwrap();
+        let clars1 = crate::assistant::detect_local_clarifications("banana", &intents, &prefs1);
+        assert!(clars1.is_empty());
+    }
+
+    #[test]
+    fn test_parse_llm_plan_with_clarifications() {
+        let raw = r#"{
+          "summary": "Encontrei a banana mais popular e tenho uma pergunta rapida.",
+          "items": [
+            {"intent":"banana","searchQuery":"Banana Prata 1kg","quantity":1,"preferredBrand":null,"preferredPack":"1kg"}
+          ],
+          "clarifications": [
+            {
+              "intentKey": "banana",
+              "question": "Qual tipo de banana e quantidade voce prefere?",
+              "suggestedDefault": "Banana Prata 1kg",
+              "quickOptions": ["Banana Prata 1kg", "Banana Nanica 1kg"]
+            }
+          ]
+        }"#;
+        let parsed = crate::assistant::parse_llm_plan_json(raw).unwrap();
+        assert_eq!(parsed.items.unwrap().len(), 1);
+        let clars = parsed.clarifications.unwrap();
+        assert_eq!(clars.len(), 1);
+        assert_eq!(clars[0].intent_key, "banana");
+        assert_eq!(clars[0].quick_options.len(), 2);
     }
 }

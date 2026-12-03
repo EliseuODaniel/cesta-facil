@@ -65,6 +65,20 @@ pub struct FlyerSyncReport {
 }
 
 pub fn current_llm_status() -> LlmStatus {
+    if let Ok(prov) = std::env::var("LLM_PROVIDER") {
+        let low = prov.trim().to_lowercase();
+        if matches!(low.as_str(), "codex" | "codex_cli" | "codex-cli") {
+            let model = std::env::var("CODEX_MODEL")
+                .ok()
+                .filter(|s| !s.trim().is_empty())
+                .unwrap_or_else(|| "gpt-6-luna".to_string());
+            return LlmStatus {
+                configured: true,
+                provider: Some("codex"),
+                model: Some(model),
+            };
+        }
+    }
     if let Ok(k) = std::env::var("GEMINI_API_KEY") {
         if !k.trim().is_empty() {
             let model = std::env::var("GEMINI_MODEL")

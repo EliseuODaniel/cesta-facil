@@ -557,6 +557,37 @@
       font-weight: 600;
       color: var(--text-muted);
     }
+    .clarify-card {
+      border: 2px solid var(--amber);
+      background: var(--surface);
+    }
+    .clarify-q {
+      padding: 10px 0;
+      border-bottom: 1px solid var(--border);
+    }
+    .clarify-q:last-child { border-bottom: 0; padding-bottom: 0; }
+    .clarify-opts {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+      margin-top: 8px;
+    }
+    .clarify-reply-row {
+      display: flex;
+      gap: 6px;
+      margin-top: 8px;
+    }
+    .clarify-reply-row input {
+      flex: 1;
+      min-width: 0;
+      height: 40px;
+      padding: 0 11px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      font-size: 0.86rem;
+    }
     .cat-section {
       margin-top: 14px;
       padding-top: 12px;
@@ -1177,6 +1208,8 @@
         </div>
       </div>
 
+      <div id="clarificationCard" class="card clarify-card" style="display:none;" aria-live="polite"></div>
+
       <div class="card">
         <div class="basket-header">
           <div>
@@ -1562,6 +1595,7 @@
       specificResults: [],
       specificLoading: false,
       openSwapIdx: null,
+      clarifications: [],
       assistantSummary: "",
       learnedCount: 0,
       basket: [],
@@ -1766,13 +1800,160 @@
       }
     }
 
+    async function resolveClarificationWithAnswer(intentKey, answerText) {
+      const cleanAns = String(answerText || "").trim();
+      if (!cleanAns) return;
+      const hasIntent = cleanAns.toLowerCase().includes(intentKey.toLowerCase());
+      const refinedPrompt = hasIntent ? cleanAns : `${intentKey} ${cleanAns}`;
+      showToast(`Buscando "${cleanAns}"…`);
+      try {
+        const res = await fetch(apiUrl("/api/assistant/plan"), {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            cityId: state.city,
+            profileId: state.profileId,
+            prompt: refinedPrompt,
+          }),
+        });
+        const data = await res.json();
+        if (res.ok && data.items && data.items.length) {
+          const newIt = data.items[0];
+          const mapped = {
+            name: newIt.displayLabel,
+            compareQuery: newIt.compareQuery || newIt.displayLabel,
+            intentKey,
+            qty: newIt.quantity || 1,
+            chosen: newIt.chosen || null,
+            alternatives: newIt.alternatives || [],
+            learnedApplied: true,
+          };
+          if (mapped.chosen) {
+            mapped.chosen.reasonBadge = "Sua escolha habitual";
+            sendPreferenceFeedback("swap", [
+              {
+                intentKey,
+                fromName: null,
+                toName: mapped.chosen.rawName,
+                toBrand: mapped.chosen.brand || null,
+                toPack: mapped.chosen.packLabel || null,
+                toEan: mapped.chosen.ean || null,
+              },
+            ]);
+          }
+          const idx = state.basket.findIndex(
+            (b) => (b.intentKey || "").toLowerCase() === intentKey.toLowerCase(),
+          );
+          if (idx >= 0) {
+            state.basket[idx] = mapped;
+          } else {
+            state.basket.push(mapped);
+          }
+          saveBasketToStorage();
+          renderBasket();
+        }
+      } catch {
+        showToast("Erro ao aplicar resposta");
+      }
+      state.clarifications = state.clarifications.filter((c) => c.intentKey !== intentKey);
+      renderClarifications();
+    }
+
+    function renderClarifications() {
+      const card = document.getElementById("clarificationCard");
+      if (!card) return;
+      if (!state.clarifications || !state.clarifications.length) {
+        card.style.display = "none";
+        card.innerHTML = "";
+        return;
+      }
+      card.style.display = "block";
+      card.innerHTML = `
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px;">
+          <h3 style="margin:0;color:var(--amber);">Só para ter certeza (ou dê OK abaixo)</h3>
+          <button type="button" id="dismissAllClarifyBtn" class="btn-ghost" style="min-height:30px;padding:0 8px;">Dispensar</button>
+        </div>
+        ${state.clarifications
+          .map(
+            (c, cIdx) => `
+            <div class="clarify-q">
+              <div style="font-weight:650;font-size:0.93rem;">${esc(c.question)}</div>
+              <div class="clarify-opts">
+                <button type="button" class="btn btn-primary clarify-ok-btn" data-cidx="${cIdx}" style="min-height:38px;padding:0 13px;font-size:0.83rem;">
+                  ✓ OK, usar mais vendido (${esc(c.suggestedDefault)})
+                </button>
+                ${(c.quickOptions || [])
+                  .map(
+                    (opt) => `<button type="button" class="chip clarify-opt-btn" data-intent="${esc(c.intentKey)}" data-ans="${esc(opt)}">${esc(opt)}</button>`,
+                  )
+                  .join("")}
+              </div>
+              <div class="clarify-reply-row">
+                <input type="text" class="clarify-input" data-cidx="${cIdx}" placeholder="Ou responda do seu jeito (ex: prata 2kg)..." aria-label="Responder sobre ${esc(c.intentKey)}" />
+                <button type="button" class="btn btn-secondary clarify-send-btn" data-cidx="${cIdx}" style="min-height:40px;">Responder</button>
+              </div>
+            </div>`,
+          )
+          .join("")}`;
+
+      document.getElementById("dismissAllClarifyBtn").addEventListener("click", () => {
+        state.clarifications = [];
+        renderClarifications();
+      });
+
+      card.querySelectorAll(".clarify-ok-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const c = state.clarifications[Number(btn.dataset.cidx)];
+          if (!c) return;
+          const bItem = state.basket.find(
+            (b) => (b.intentKey || "").toLowerCase() === c.intentKey.toLowerCase(),
+          );
+          if (bItem?.chosen) {
+            bItem.learnedApplied = true;
+            bItem.chosen.reasonBadge = "Sua escolha habitual";
+            saveBasketToStorage();
+            renderBasket();
+            sendPreferenceFeedback("confirm", [
+              {
+                intentKey: c.intentKey,
+                fromName: null,
+                toName: bItem.chosen.rawName,
+                toBrand: bItem.chosen.brand || null,
+                toPack: bItem.chosen.packLabel || null,
+                toEan: bItem.chosen.ean || null,
+              },
+            ]);
+          }
+          state.clarifications = state.clarifications.filter((x) => x.intentKey !== c.intentKey);
+          renderClarifications();
+          showToast(`OK! Usando ${c.suggestedDefault}`);
+        });
+      });
+
+      card.querySelectorAll(".clarify-opt-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          resolveClarificationWithAnswer(btn.dataset.intent, btn.dataset.ans);
+        });
+      });
+
+      card.querySelectorAll(".clarify-send-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const c = state.clarifications[Number(btn.dataset.cidx)];
+          const inp = card.querySelector(`.clarify-input[data-cidx="${btn.dataset.cidx}"]`);
+          if (c && inp && inp.value.trim()) {
+            resolveClarificationWithAnswer(c.intentKey, inp.value.trim());
+          }
+        });
+      });
+    }
+
     async function buildSmartPlan(promptText, showFeedbackToast = true) {
       const clean = String(promptText || "").trim();
       if (!clean) return showToast("Diga o que você precisa ou escolha um atalho");
       const btn = document.getElementById("planSmartBtn");
       const oldTxt = btn.textContent;
       btn.disabled = true;
-      btn.textContent = "Escolhendo os mais vendidos…";
+      btn.textContent = "Consultando assistente e mais vendidos…";
       try {
         const res = await fetch(apiUrl("/api/assistant/plan"), {
           method: "POST",
@@ -1789,7 +1970,12 @@
           return;
         }
         state.openSwapIdx = null;
-        state.assistantSummary = data.summary || "";
+        state.clarifications = data.clarifications || [];
+        const engineTag =
+          data.engine && data.engine !== "smart_local"
+            ? `[IA ${data.model || data.engine}] `
+            : "";
+        state.assistantSummary = `${engineTag}${data.summary || ""}`;
         const sumEl = document.getElementById("assistantSummary");
         if (sumEl) sumEl.textContent = state.assistantSummary;
         state.basket = (data.items || []).map((it) => ({
@@ -1807,9 +1993,14 @@
           if (lbtn) lbtn.textContent = `O que aprendi (${data.learnedPreferencesCount})`;
         }
         saveBasketToStorage();
+        renderClarifications();
         renderBasket();
         if (showFeedbackToast) {
-          showToast(`Lista sugerida com ${state.basket.length} itens!`);
+          if (state.clarifications.length) {
+            showToast("Sugeri os mais vendidos — confirme ou ajuste acima!");
+          } else {
+            showToast(`Lista sugerida com ${state.basket.length} itens!`);
+          }
         }
       } catch {
         showToast("Erro de conexão ao montar lista");
@@ -2979,6 +3170,8 @@
       state.city = citySelect.value;
       state.comparison = null;
       state.checklistStoreId = null;
+      state.clarifications = [];
+      renderClarifications();
       closeSpecificDrawer();
       localStorage.setItem("cesta_city", state.city);
       loadBasketFromStorage();

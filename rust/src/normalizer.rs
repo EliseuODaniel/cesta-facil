@@ -327,6 +327,19 @@ const TRAP_RULES: &[CategoryTrapRule] = &[
         product_forbidden_terms: &["caldo de galinha", "caldo sabor", "tempero", "salsicha", "nuggets", "lasanha"],
     },
     CategoryTrapRule {
+        query_must_contain: &["banana"],
+        query_must_not_contain: &[
+            "biscoito", "rosquinha", "bolacha", "nesfit", "bebida", "neston", "iogurte",
+            "bolo", "doce", "bananinha", "bala", "fini", "cereal", "barra", "granola",
+            "passa", "chips", "desidratada", "farinha", "pure",
+        ],
+        product_forbidden_terms: &[
+            "biscoito", "rosquinha", "bolacha", "nesfit", "bebida lactea", "neston",
+            "iogurte", "bolo", "doce de", "bananinha", "bala", "fini", "cereal",
+            "barra de", "granola", "suco", "chiclete", "shampoo", "sabonete", "condicionador",
+        ],
+    },
+    CategoryTrapRule {
         query_must_contain: &["detergente"],
         query_must_not_contain: &["lava loucas", "pastilha", "maquina", "roupa"],
         product_forbidden_terms: &["lava-roupas", "lava roupas", "pastilha"],

@@ -9,8 +9,21 @@ use reqwest::Client;
 use rusqlite::{params, Connection};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
+use std::process::Stdio;
 use std::sync::OnceLock;
 use std::time::Duration;
+use tokio::io::AsyncWriteExt;
+use uuid::Uuid;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ClarificationQuestion {
+    pub intent_key: String,
+    pub question: String,
+    pub suggested_default: String,
+    #[serde(default)]
+    pub quick_options: Vec<String>,
+}
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -47,6 +60,7 @@ pub struct SmartPlanResponse {
     pub summary: String,
     pub learned_preferences_count: usize,
     pub items: Vec<SmartBasketItem>,
+    pub clarifications: Vec<ClarificationQuestion>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -65,9 +79,12 @@ fn default_qty() -> i64 {
 }
 
 #[derive(Debug, Clone, Deserialize)]
-struct LlmPlanEnvelope {
-    summary: Option<String>,
-    items: Option<Vec<LlmPlannedItem>>,
+#[serde(rename_all = "camelCase")]
+pub struct LlmPlanEnvelope {
+    pub summary: Option<String>,
+    pub items: Option<Vec<LlmPlannedItem>>,
+    #[serde(default)]
+    pub clarifications: Option<Vec<ClarificationQuestion>>,
 }
 
 #[derive(Debug, Clone)]
@@ -474,11 +491,275 @@ pub fn interpret_prompt_local(prompt: &str) -> (String, Vec<PlannedIntent>) {
     (base_summary, intents.into_iter().take(20).collect())
 }
 
+pub fn detect_local_clarifications(
+    prompt: &str,
+    intents: &[PlannedIntent],
+    prefs: &[UserPreferenceRow],
+) -> Vec<ClarificationQuestion> {
+    let norm_prompt = normalize_text(prompt);
+    // Se usuario pediu um atalho pronto (compra da semana, cesta basica, etc.), nao bombardeia com perguntas
+    if norm_prompt.contains("compra da semana")
+        || norm_prompt.contains("cesta basica")
+        || norm_prompt.contains("cafe da manha")
+        || norm_prompt.contains("churrasco")
+        || norm_prompt == "limpeza"
+    {
+        return Vec::new();
+    }
+
+    let learned_keys: HashSet<&str> = prefs.iter().map(|p| p.intent_key.as_str()).collect();
+    let mut out = Vec::new();
+
+    for it in intents {
+        if out.len() >= 3 {
+            break;
+        }
+        if it.user_specified_brand_or_pack || learned_keys.contains(it.intent_key.as_str()) {
+            continue;
+        }
+        let q_tokens = tokenize_for_search(&normalize_text(&it.display_label));
+        // So pergunta quando veio muito generico (1 ou 2 palavras sem embalagem/subtipo)
+        if q_tokens.len() > 2 || extract_pack_info(&it.display_label).is_some() {
+            continue;
+        }
+
+        let spec: Option<(&str, &str, &[&str])> = match it.intent_key.as_str() {
+            "banana" => Some((
+                "Qual tipo de banana e que quantidade você prefere?",
+                "Banana Prata 1kg",
+                &["Banana Prata 1kg", "Banana Nanica 1kg", "Banana Prata 2kg", "Banana Maçã 1kg"],
+            )),
+            "queijo" => Some((
+                "Qual tipo e peso de queijo você procura?",
+                "Queijo Mussarela 400g",
+                &["Queijo Mussarela 400g", "Queijo Prato 400g", "Queijo Minas 500g"],
+            )),
+            "carne" => Some((
+                "Qual corte de carne e quantidade você quer comparar?",
+                "Patinho bovino 1kg",
+                &["Carne moída 1kg", "Patinho bovino 1kg", "Alcatra bovina 1kg", "Coxão mole 1kg"],
+            )),
+            "frango" => Some((
+                "Qual corte de frango e quantidade você prefere?",
+                "Peito de frango 1kg",
+                &["Peito de frango 1kg", "Filé de frango 1kg", "Coxa e sobrecoxa 1kg", "Frango inteiro"],
+            )),
+            "leite" => Some((
+                "Qual tipo de leite e quantos litros você quer?",
+                "Leite integral 1L",
+                &["4x Leite integral 1L", "6x Leite integral 1L", "Leite desnatado 1L", "Leite sem lactose 1L"],
+            )),
+            "arroz" => Some((
+                "Qual tamanho de pacote de arroz você prefere?",
+                "Arroz branco 5kg",
+                &["Arroz branco 5kg", "Arroz branco 1kg", "Arroz parboilizado 5kg", "Arroz integral 1kg"],
+            )),
+            "feijao" => Some((
+                "Qual tipo de feijão e quantidade você prefere?",
+                "Feijão carioca 1kg",
+                &["Feijão carioca 1kg", "Feijão preto 1kg", "2x Feijão carioca 1kg"],
+            )),
+            "cafe" => Some((
+                "Qual estilo de café e tamanho de embalagem?",
+                "Café tradicional 500g",
+                &["Café tradicional 500g", "Café extraforte 500g", "Café 250g", "Café em cápsulas"],
+            )),
+            "refrigerante" => Some((
+                "Qual sabor e tamanho de refrigerante você prefere?",
+                "Refrigerante cola 2L",
+                &["Refrigerante cola 2L", "Refrigerante guaraná 2L", "Refrigerante zero 2L"],
+            )),
+            "cerveja" => Some((
+                "Qual estilo/embalagem e quantidade de cerveja?",
+                "6x Cerveja lata 350ml",
+                &["6x Cerveja lata 350ml", "12x Cerveja lata 350ml", "6x Cerveja long neck"],
+            )),
+            "suco" => Some((
+                "Qual sabor e tamanho de suco você prefere?",
+                "Suco de laranja 1L",
+                &["Suco de laranja 1L", "Suco de uva integral 1,5L", "Suco em pó"],
+            )),
+            _ => None,
+        };
+
+        if let Some((question, def_item, opts)) = spec {
+            out.push(ClarificationQuestion {
+                intent_key: it.intent_key.clone(),
+                question: question.to_string(),
+                suggested_default: def_item.to_string(),
+                quick_options: opts.iter().map(|s| s.to_string()).collect(),
+            });
+        }
+    }
+    out
+}
+
+pub fn parse_llm_plan_json(raw_text: &str) -> Option<LlmPlanEnvelope> {
+    let trimmed = raw_text.trim();
+    let json_slice = match (trimmed.find('{'), trimmed.rfind('}')) {
+        (Some(s), Some(e)) if e >= s => &trimmed[s..=e],
+        _ => trimmed,
+    };
+    serde_json::from_str::<LlmPlanEnvelope>(json_slice).ok()
+}
+
+async fn call_codex_cli_text(model: &str, prompt_text: &str) -> Option<String> {
+    let effort = std::env::var("CODEX_REASONING_EFFORT")
+        .ok()
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or_else(|| "medium".to_string());
+
+    let schema = serde_json::json!({
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["summary", "items", "clarifications"],
+        "properties": {
+            "summary": { "type": "string" },
+            "items": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["intent", "searchQuery", "quantity", "preferredBrand", "preferredPack"],
+                    "properties": {
+                        "intent": { "type": "string" },
+                        "searchQuery": { "type": "string" },
+                        "quantity": { "type": "integer", "minimum": 1, "maximum": 30 },
+                        "preferredBrand": { "type": ["string", "null"] },
+                        "preferredPack": { "type": ["string", "null"] }
+                    }
+                }
+            },
+            "clarifications": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["intentKey", "question", "suggestedDefault", "quickOptions"],
+                    "properties": {
+                        "intentKey": { "type": "string" },
+                        "question": { "type": "string" },
+                        "suggestedDefault": { "type": "string" },
+                        "quickOptions": {
+                            "type": "array",
+                            "items": { "type": "string" }
+                        }
+                    }
+                }
+            }
+        }
+    });
+
+    let tmp_id = Uuid::new_v4().to_string();
+    let schema_path = std::env::temp_dir().join(format!("cesta-codex-schema-{tmp_id}.json"));
+    let out_path = std::env::temp_dir().join(format!("cesta-codex-out-{tmp_id}.json"));
+
+    if std::fs::write(&schema_path, schema.to_string()).is_err() {
+        return None;
+    }
+
+    let effort_cfg = format!("model_reasoning_effort=\"{effort}\"");
+    let schema_str = schema_path.to_string_lossy().to_string();
+    let out_str = out_path.to_string_lossy().to_string();
+
+    let mut cmd = if cfg!(windows) {
+        let mut c = tokio::process::Command::new("cmd");
+        c.args([
+            "/C",
+            "codex",
+            "exec",
+            "--ignore-user-config",
+            "--ephemeral",
+            "--skip-git-repo-check",
+            "-s",
+            "read-only",
+            "-m",
+            model,
+            "-c",
+            &effort_cfg,
+            "--output-schema",
+            &schema_str,
+            "-o",
+            &out_str,
+            "-",
+        ]);
+        c
+    } else {
+        let mut c = tokio::process::Command::new("codex");
+        c.args([
+            "exec",
+            "--ignore-user-config",
+            "--ephemeral",
+            "--skip-git-repo-check",
+            "-s",
+            "read-only",
+            "-m",
+            model,
+            "-c",
+            &effort_cfg,
+            "--output-schema",
+            &schema_str,
+            "-o",
+            &out_str,
+            "-",
+        ]);
+        c
+    };
+
+    cmd.stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .kill_on_drop(true);
+
+    let mut child = match cmd.spawn() {
+        Ok(c) => c,
+        Err(e) => {
+            eprintln!("[Codex LLM] Falha ao iniciar codex CLI: {e}");
+            let _ = std::fs::remove_file(&schema_path);
+            return None;
+        }
+    };
+
+    if let Some(mut stdin) = child.stdin.take() {
+        let _ = stdin.write_all(prompt_text.as_bytes()).await;
+        let _ = stdin.shutdown().await;
+    }
+
+    let wait_res = tokio::time::timeout(Duration::from_secs(55), child.wait_with_output()).await;
+    let output_text = match wait_res {
+        Ok(Ok(out)) => {
+            if out.status.success() {
+                std::fs::read_to_string(&out_path).ok()
+            } else {
+                let err_snippet = String::from_utf8_lossy(&out.stderr);
+                eprintln!(
+                    "[Codex LLM] codex exec falhou ({}): {}",
+                    out.status,
+                    err_snippet.chars().take(180).collect::<String>()
+                );
+                None
+            }
+        }
+        Ok(Err(e)) => {
+            eprintln!("[Codex LLM] Erro aguardando codex: {e}");
+            None
+        }
+        Err(_) => {
+            eprintln!("[Codex LLM] Timeout (>55s) chamando codex exec ({model} {effort})");
+            None
+        }
+    };
+
+    let _ = std::fs::remove_file(&schema_path);
+    let _ = std::fs::remove_file(&out_path);
+    output_text
+}
+
 async fn interpret_prompt_llm(
     client: &Client,
     prompt: &str,
     prefs: &[UserPreferenceRow],
-) -> Option<(String, Option<String>, &'static str, Vec<PlannedIntent>)> {
+) -> Option<(String, Option<String>, &'static str, Vec<PlannedIntent>, Vec<ClarificationQuestion>)> {
     let llm = current_llm_status();
     if !llm.configured {
         return None;
@@ -506,16 +787,22 @@ async fn interpret_prompt_llm(
     let sys_prompt = format!(
         "Voce e o assistente de compras do Cesta Facil (supermercados no Brasil). \
          Converta o pedido do usuario em uma lista objetiva de supermercado em JSON estrito. \
-         Se o usuario pedir 'compra da semana', 'churrasco', 'cafe da manha', etc., expanda nos itens tipicos (8-12 itens). \
-         Para cada item, normalize quantity (inteiro >=1), intent (categoria simples em minusculas sem acento, ex: 'arroz', 'feijao', 'leite', 'cafe'), \
-         searchQuery (termo curto em portugues com tamanho padrao brasileiro se nao especificado, ex: 'Arroz branco 5kg', 'Leite integral 1L'), \
-         preferredBrand e preferredPack (null se nao especificado). \
-         Respeite as preferencias ja aprendidas do usuario quando aplicavel:\n{pref_block}\n\
-         Responda EXCLUSIVAMENTE um JSON valido: \
-         {{\"summary\":\"Frase curta amigavel de 1 linha\",\"items\":[{{\"intent\":\"arroz\",\"searchQuery\":\"Arroz branco 5kg\",\"quantity\":1,\"preferredBrand\":null,\"preferredPack\":\"5kg\"}}]}}"
+         1) Se o usuario pedir uma lista pronta ('compra da semana', 'churrasco', 'cafe da manha'), expanda nos itens tipicos (6-12 itens) e deixe clarifications=[]. \
+         2) Para cada item pedido, preencha 'items' com quantity (inteiro >=1), intent (chave simples sem acento ex: 'banana', 'arroz', 'leite', 'cafe', 'queijo'), \
+         searchQuery (melhor termo padrao mais vendido no Brasil ex: 'Banana Prata 1kg', 'Arroz branco 5kg'), preferredBrand e preferredPack (null se nao especificado). \
+         3) IMPORTANTE: Se algum item estiver vago/incompleto sem variedade ou quantidade/tamanho claro (ex: usuario disse apenas 'banana', 'queijo', 'carne', 'leite', 'refrigerante', 'cafe') \
+         E NAO existir preferencia salva para esse intent abaixo, adicione ate 3 perguntas curtas em 'clarifications' (caso contrario use clarifications=[]). \
+         Cada pergunta deve ter intentKey, question amigavel em portugues (ex: 'Qual tipo de banana e quantidade você prefere?'), suggestedDefault (o mais vendido ex: 'Banana Prata 1kg') e quickOptions (3-4 opcoes praticas). \
+         Preferencias ja aprendidas deste usuario:\n{pref_block}\n\
+         Responda EXCLUSIVAMENTE JSON valido com summary, items e clarifications."
     );
 
     let raw_text = match llm.provider {
+        Some("codex") => {
+            let model = llm.model.clone()?;
+            let full_prompt = format!("{sys_prompt}\n\nPedido do usuario: {prompt}");
+            call_codex_cli_text(&model, &full_prompt).await?
+        }
         Some("gemini") => {
             let api_key = std::env::var("GEMINI_API_KEY").ok()?;
             let model = llm.model.clone()?;
@@ -531,7 +818,7 @@ async fn interpret_prompt_llm(
             });
             let resp = client
                 .post(&url)
-                .timeout(Duration::from_secs(8))
+                .timeout(Duration::from_secs(10))
                 .json(&body)
                 .send()
                 .await
@@ -558,7 +845,7 @@ async fn interpret_prompt_llm(
             });
             let resp = client
                 .post("https://api.openai.com/v1/chat/completions")
-                .timeout(Duration::from_secs(8))
+                .timeout(Duration::from_secs(10))
                 .bearer_auth(api_key)
                 .json(&body)
                 .send()
@@ -575,12 +862,7 @@ async fn interpret_prompt_llm(
         _ => return None,
     };
 
-    let trimmed = raw_text.trim();
-    let json_slice = match (trimmed.find('{'), trimmed.rfind('}')) {
-        (Some(s), Some(e)) if e >= s => &trimmed[s..=e],
-        _ => trimmed,
-    };
-    let env: LlmPlanEnvelope = serde_json::from_str(json_slice).ok()?;
+    let env = parse_llm_plan_json(&raw_text)?;
     let raw_items = env.items?;
     if raw_items.is_empty() {
         return None;
@@ -617,8 +899,24 @@ async fn interpret_prompt_llm(
         .summary
         .filter(|s| !s.trim().is_empty())
         .unwrap_or_else(|| "Lista inteligente interpretada por IA com base nos mais vendidos.".to_string());
+    let learned_keys: HashSet<String> = prefs.iter().map(|p| p.intent_key.clone()).collect();
+    let clarifications: Vec<ClarificationQuestion> = env
+        .clarifications
+        .unwrap_or_default()
+        .into_iter()
+        .take(3)
+        .map(|mut c| {
+            let norm_k = canonical_intent_key(&c.intent_key);
+            if !norm_k.is_empty() {
+                c.intent_key = norm_k;
+            }
+            c
+        })
+        .filter(|c| !c.question.trim().is_empty() && !learned_keys.contains(&c.intent_key))
+        .collect();
+
     let engine_name = llm.provider.unwrap_or("llm");
-    Some((summary, llm.model, engine_name, intents))
+    Some((summary, llm.model, engine_name, intents, clarifications))
 }
 
 fn fetch_candidates_for_query(
@@ -712,6 +1010,7 @@ fn fetch_candidates_for_query(
     Ok(rows)
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn resolve_smart_basket_sync(
     conn: &Connection,
     city_id: &str,
@@ -720,6 +1019,7 @@ pub fn resolve_smart_basket_sync(
     engine: String,
     model: Option<String>,
     intents: Vec<PlannedIntent>,
+    mut clarifications: Vec<ClarificationQuestion>,
 ) -> rusqlite::Result<SmartPlanResponse> {
     let prefs = list_user_preferences(conn, profile_id)?;
     let pref_map: HashMap<String, &UserPreferenceRow> = prefs
@@ -837,12 +1137,17 @@ pub fn resolve_smart_basket_sync(
             };
             let mut used_learned = false;
 
-            // Aderencia textual aos tokens do pedido
+            // Aderencia textual aos tokens do pedido + forte bonus se o produto comeca com o item pedido
             let matches_all = text_tokens
                 .iter()
                 .filter(|t| g.normalized_name.contains(t.as_str()))
                 .count();
             score += (matches_all as f64) * 16.0;
+            if let Some(first_tok) = text_tokens.first() {
+                if g.normalized_name.starts_with(first_tok.as_str()) {
+                    score += 36.0;
+                }
+            }
 
             // Compatibilidade com tamanho desejado/padrao
             if let Some(dp) = desired_pack {
@@ -992,6 +1297,14 @@ pub fn resolve_smart_basket_sync(
         }
     }
 
+    for c in &mut clarifications {
+        if let Some(matched) = resolved_items.iter().find(|it| it.intent_key == c.intent_key) {
+            if let Some(ch) = &matched.chosen {
+                c.suggested_default = ch.raw_name.clone();
+            }
+        }
+    }
+
     Ok(SmartPlanResponse {
         city_id: city_id.to_string(),
         engine,
@@ -999,6 +1312,7 @@ pub fn resolve_smart_basket_sync(
         summary,
         learned_preferences_count: prefs.len(),
         items: resolved_items,
+        clarifications,
     })
 }
 
@@ -1006,10 +1320,19 @@ pub async fn interpret_prompt_auto(
     client: &Client,
     prompt: &str,
     prefs: &[UserPreferenceRow],
-) -> (String, Option<String>, String, Vec<PlannedIntent>) {
-    if let Some((summary, model, engine, items)) = interpret_prompt_llm(client, prompt, prefs).await {
-        return (summary, model, engine.to_string(), items);
+) -> (
+    String,
+    Option<String>,
+    String,
+    Vec<PlannedIntent>,
+    Vec<ClarificationQuestion>,
+) {
+    if let Some((summary, model, engine, items, clarifications)) =
+        interpret_prompt_llm(client, prompt, prefs).await
+    {
+        return (summary, model, engine.to_string(), items, clarifications);
     }
     let (summary, items) = interpret_prompt_local(prompt);
-    (summary, None, "smart_local".to_string(), items)
+    let clarifications = detect_local_clarifications(prompt, &items, prefs);
+    (summary, None, "smart_local".to_string(), items, clarifications)
 }

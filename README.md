@@ -43,8 +43,14 @@ cargo build --release
 .\target\release\cesta-curitiba.exe feed-add --city curitiba-pr --store "Carrefour" --url "https://productdata.awin.com/.../carrefour.csv.gz"
 .\target\release\cesta-curitiba.exe feed-sync --city all
 
-# Subir PWA Consumidor (/) + Painel B2B (/admin) + Scheduler diario as 05:00
+# Teste local usando o Codex CLI instalado (sem gastar API HTTP externa)
+$env:LLM_PROVIDER = "codex"
+$env:CODEX_MODEL = "gpt-6-luna"
+$env:CODEX_REASONING_EFFORT = "medium"
 .\target\release\cesta-curitiba.exe serve --port 3456 --schedule-hour 5
+
+# Producao via API HTTP (basta remover LLM_PROVIDER e definir GEMINI_API_KEY ou OPENAI_API_KEY)
+# $env:GEMINI_API_KEY = "sua-chave"
 ```
 
 Veja os próximos passos priorizados do projeto em [`BACKLOG.md`](BACKLOG.md).
