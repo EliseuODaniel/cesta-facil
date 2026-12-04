@@ -170,7 +170,45 @@ pub fn extract_pack_info(name: &str) -> Option<PackInfo> {
         }
     }
 
+    static RE_STANDALONE_KG: OnceLock<Regex> = OnceLock::new();
+    let re_standalone_kg = RE_STANDALONE_KG.get_or_init(|| {
+        Regex::new(r"\b(?:kg|quilo|kilo)\b").unwrap()
+    });
+    if re_standalone_kg.is_match(&norm) {
+        return Some(PackInfo { qty: 1000.0, unit: PackUnit::G });
+    }
+
+    static RE_STANDALONE_L: OnceLock<Regex> = OnceLock::new();
+    let re_standalone_l = RE_STANDALONE_L.get_or_init(|| {
+        Regex::new(r"\blitro\b").unwrap()
+    });
+    if re_standalone_l.is_match(&norm) {
+        return Some(PackInfo { qty: 1000.0, unit: PackUnit::Ml });
+    }
+
     None
+}
+
+pub fn token_synonyms(tok: &str) -> &'static [&'static str] {
+    match tok {
+        "mussarela" | "mucarela" | "mozarela" | "mozzarella" => {
+            &["mussarela", "mucarela", "mozarela", "mozzarella"]
+        }
+        "iogurte" | "yogurte" | "yogurt" => &["iogurte", "yogurte", "yogurt"],
+        "biscoito" | "bolacha" => &["biscoito", "bolacha"],
+        "salsicha" | "vina" => &["salsicha", "vina"],
+        "mandioca" | "aipim" | "macaxeira" => &["mandioca", "aipim", "macaxeira"],
+        "mexerica" | "tangerina" | "bergamota" | "ponkan" => {
+            &["mexerica", "tangerina", "bergamota", "ponkan"]
+        }
+        "caturra" | "nanica" => &["caturra", "nanica"],
+        "pao" | "paes" => &["pao", "paes"],
+        "ovo" | "ovos" => &["ovo", "ovos"],
+        "maca" | "macas" => &["maca", "macas"],
+        "limao" | "limoes" => &["limao", "limoes"],
+        "mamao" | "mamoes" => &["mamao", "mamoes"],
+        _ => &[],
+    }
 }
 
 pub fn compute_price_per_base_unit(price_cents: i64, pack: Option<PackInfo>) -> Option<BaseUnitPrice> {
@@ -214,7 +252,10 @@ struct CategoryTrapRule {
 const TRAP_RULES: &[CategoryTrapRule] = &[
     CategoryTrapRule {
         query_must_contain: &["arroz"],
-        query_must_not_contain: &["arboreo", "doce", "bolinho", "farinha", "vinagre", "biscoito", "bebida"],
+        query_must_not_contain: &[
+            "arboreo", "doce", "bolinho", "farinha", "vinagre", "biscoito", "bebida",
+            "stogonoff", "strogonoff", "risoto", "marmita", "macarrao",
+        ],
         product_forbidden_terms: &[
             "arboreo",
             "arroz doce",
@@ -223,6 +264,13 @@ const TRAP_RULES: &[CategoryTrapRule] = &[
             "vinagre",
             "biscoito de arroz",
             "bebida de arroz",
+            "stogonoff",
+            "strogonoff",
+            "meu menu",
+            "prato pronto",
+            "macarrao de arroz",
+            "risoto",
+            "marmita",
         ],
     },
     CategoryTrapRule {
@@ -245,6 +293,10 @@ const TRAP_RULES: &[CategoryTrapRule] = &[
             "soja",
             "achocolatado",
             "composto",
+            "chocolate",
+            "bombom",
+            "biscoito",
+            "bolacha",
         ],
         product_forbidden_terms: &[
             "leite condensado",
@@ -260,6 +312,11 @@ const TRAP_RULES: &[CategoryTrapRule] = &[
             "leite de amendoas",
             "sabonete",
             "hidratante",
+            "chocolate",
+            "bombom",
+            "ferrero",
+            "biscoito",
+            "bolacha",
         ],
     },
     CategoryTrapRule {
@@ -275,6 +332,12 @@ const TRAP_RULES: &[CategoryTrapRule] = &[
             "mexedor",
             "caneca",
             "xicara",
+            "latte",
+            "drip",
+            "bebida",
+            "bolo",
+            "livro",
+            "cafe da manha",
         ],
         product_forbidden_terms: &[
             "capsula",
@@ -292,6 +355,16 @@ const TRAP_RULES: &[CategoryTrapRule] = &[
             "xicara",
             "bule",
             "licor",
+            "bebida lactea",
+            "frappuccino",
+            "suplemento",
+            "achocolatado",
+            "latte",
+            "drip",
+            "bala de cafe",
+            "bolo",
+            "livro",
+            "cafe da manha",
         ],
     },
     CategoryTrapRule {
@@ -314,6 +387,18 @@ const TRAP_RULES: &[CategoryTrapRule] = &[
             "oleo capilar",
             "oleo para motor",
             "oleo bronzeador",
+            "sabonete",
+            "locao",
+            "hidratante",
+            "desengripante",
+            "lubrificante",
+            "wd-40",
+            "oleo de banho",
+            "oleo de amendoa",
+            "shampoo",
+            "condicionador",
+            "cabelo",
+            "protetor",
         ],
     },
     CategoryTrapRule {
@@ -337,12 +422,24 @@ const TRAP_RULES: &[CategoryTrapRule] = &[
             "biscoito", "rosquinha", "bolacha", "nesfit", "bebida lactea", "neston",
             "iogurte", "bolo", "doce de", "bananinha", "bala", "fini", "cereal",
             "barra de", "granola", "suco", "chiclete", "shampoo", "sabonete", "condicionador",
+            "banana passa", "chips", "desidratada", "farinha de banana",
+        ],
+    },
+    CategoryTrapRule {
+        query_must_contain: &["queijo"],
+        query_must_not_contain: &[
+            "pao", "pizza", "lasanha", "ravioli", "biscoito", "snack",
+            "salgadinho", "molho", "creme", "requeijao",
+        ],
+        product_forbidden_terms: &[
+            "pao de queijo", "pizza", "lasanha", "ravioli", "biscoito", "snack",
+            "salgadinho", "panetini", "club social", "crostini", "molho de queijo", "creme de queijo",
         ],
     },
     CategoryTrapRule {
         query_must_contain: &["detergente"],
-        query_must_not_contain: &["lava loucas", "pastilha", "maquina", "roupa"],
-        product_forbidden_terms: &["lava-roupas", "lava roupas", "pastilha"],
+        query_must_not_contain: &["lava loucas", "pastilha", "maquina", "roupa", "po"],
+        product_forbidden_terms: &["lava-roupas", "lava roupas", "pastilha", "em po"],
     },
     CategoryTrapRule {
         query_must_contain: &["sabao"],
@@ -362,8 +459,16 @@ fn contains_term(haystack: &str, term: &str) -> bool {
     padded.contains(&needle) || (term.contains(' ') && haystack.contains(term))
 }
 
-pub fn has_excluded_trap(query_norm: &str, product_norm: &str, category_norm: &str) -> bool {
+pub fn has_excluded_trap(query_norm: &str, product_norm: &str, category_raw: &str) -> bool {
+    let category_norm = normalize_text(category_raw);
     let combined = format!("{product_norm} {category_norm}").trim().to_string();
+    let leaf_raw = category_raw
+        .rsplit('>')
+        .next()
+        .map(str::trim)
+        .unwrap_or(category_raw);
+    let leaf_cat = normalize_text(leaf_raw);
+    let product_and_leaf = format!("{product_norm} {leaf_cat}").trim().to_string();
 
     let query_has_pet = GLOBAL_PET_TERMS.iter().any(|t| contains_term(query_norm, t));
     if !query_has_pet && GLOBAL_PET_TERMS.iter().any(|t| contains_term(&combined, t)) {
@@ -377,7 +482,7 @@ pub fn has_excluded_trap(query_norm: &str, product_norm: &str, category_norm: &s
         if rule.query_must_not_contain.iter().any(|t| query_norm.contains(t)) {
             continue;
         }
-        if rule.product_forbidden_terms.iter().any(|t| combined.contains(t)) {
+        if rule.product_forbidden_terms.iter().any(|t| product_and_leaf.contains(t)) {
             return true;
         }
     }

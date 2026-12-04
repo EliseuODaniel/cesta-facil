@@ -1952,6 +1952,15 @@ pub async fn fetch_on_demand_query(
     city_id: &str,
     query: &str,
 ) -> Result<i64, String> {
+    fetch_on_demand_query_for_stores(db, city_id, query, None).await
+}
+
+pub async fn fetch_on_demand_query_for_stores(
+    db: Arc<Mutex<Connection>>,
+    city_id: &str,
+    query: &str,
+    only_store_ids: Option<&[String]>,
+) -> Result<i64, String> {
     let clean_query = query.trim().to_string();
     if clean_query.len() < 3 {
         return Ok(0);
@@ -1963,7 +1972,9 @@ pub async fn fetch_on_demand_query(
             matches!(
                 s.adapter,
                 StoreAdapter::Vtex | StoreAdapter::TendaRest | StoreAdapter::GpaSearch
-            )
+            ) && only_store_ids
+                .map(|ids| ids.iter().any(|id| id == s.id))
+                .unwrap_or(true)
         })
         .collect();
     if stores.is_empty() {

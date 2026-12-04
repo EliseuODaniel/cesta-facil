@@ -1,6 +1,7 @@
 use crate::db::{get_active_sponsored_coupons, log_search_events, SearchEventInput, SponsoredCoupon};
 use crate::normalizer::{
-    extract_pack_info, has_excluded_trap, normalize_text, tokenize_for_search, PackInfo, PackUnit,
+    extract_pack_info, has_excluded_trap, normalize_text, token_synonyms, tokenize_for_search,
+    PackInfo, PackUnit,
 };
 use chrono::Utc;
 use regex::Regex;
@@ -16,6 +17,15 @@ pub enum CompareMode {
     Equivalente,
     #[serde(rename = "mesmo_ean")]
     MesmoEan,
+}
+
+#[derive(Debug, Clone)]
+pub struct CompareItemSpec {
+    pub raw: String,
+    pub query: String,
+    pub fallback_query: Option<String>,
+    pub display_label: Option<String>,
+    pub quantity: i64,
 }
 
 #[derive(Debug, Clone)]
@@ -59,6 +69,8 @@ pub struct MatchedOffer {
     pub product_url: Option<String>,
     pub updated_at: String,
     pub score: f64,
+    #[serde(default)]
+    pub is_equivalent_fallback: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -214,15 +226,147 @@ pub fn parse_basket_line(raw_line: &str) -> Option<ParsedBasketLine> {
     })
 }
 
+fn is_noise_or_packaging_token(tok: &str) -> bool {
+    matches!(
+        tok,
+        "kg"
+            | "kilo"
+            | "kilos"
+            | "quilo"
+            | "quilos"
+            | "g"
+            | "gr"
+            | "grama"
+            | "gramas"
+            | "ml"
+            | "l"
+            | "lt"
+            | "litro"
+            | "litros"
+            | "un"
+            | "unid"
+            | "unidade"
+            | "unidades"
+            | "rolo"
+            | "rolos"
+            | "duzia"
+            | "duzias"
+            | "folha"
+            | "folhas"
+            | "pacote"
+            | "pct"
+            | "caixa"
+            | "cx"
+            | "bandeja"
+            | "bdj"
+            | "garrafa"
+            | "lata"
+            | "pet"
+            | "sache"
+            | "pote"
+            | "frasco"
+            | "vidro"
+            | "fardo"
+            | "pack"
+            | "squeeze"
+            | "tp"
+            | "uht"
+            | "tipo1"
+            | "tipo2"
+            | "leve"
+            | "pague"
+    )
+}
+
+fn is_optional_modifier(tok: &str) -> bool {
+    matches!(
+        tok,
+        "branco"
+            | "branca"
+            | "carioca"
+            | "refinado"
+            | "cristal"
+            | "espaguete"
+            | "prata"
+            | "nanica"
+            | "caturra"
+            | "extraforte"
+            | "tradicional"
+            | "torrado"
+            | "moido"
+            | "fatiado"
+            | "ralado"
+            | "comum"
+            | "especial"
+            | "premium"
+            | "selecionado"
+            | "longa"
+            | "vida"
+            | "soja"
+            | "inteiro"
+            | "resfriado"
+            | "congelado"
+            | "integral"
+            | "desnatado"
+            | "semidesnatado"
+    )
+}
+
+fn is_two_word_core_head(tok: &str) -> bool {
+    matches!(
+        tok,
+        "papel"
+            | "agua"
+            | "molho"
+            | "extrato"
+            | "creme"
+            | "oleo"
+            | "azeite"
+            | "sabao"
+            | "pao"
+            | "peito"
+            | "file"
+            | "carne"
+            | "queijo"
+            | "leite"
+            | "farinha"
+            | "succo"
+            | "suco"
+    )
+}
+
 fn build_search_tokens(query: &str) -> (Vec<String>, Vec<String>) {
     let raw_tokens = tokenize_for_search(query);
     let all_tokens: Vec<String> = raw_tokens.into_iter().filter(|t| !is_stopword(t)).collect();
     let text_tokens: Vec<String> = all_tokens
         .iter()
-        .filter(|t| !t.chars().all(|c| c.is_ascii_digit()) && !matches!(t.as_str(), "kg" | "g" | "ml" | "l" | "lt" | "un"))
+        .filter(|t| !t.chars().all(|c| c.is_ascii_digit()) && !is_noise_or_packaging_token(t))
         .cloned()
         .collect();
     (text_tokens, all_tokens)
+}
+
+fn token_fts_clause(tok: &str) -> String {
+    let syns = token_synonyms(tok);
+    if syns.is_empty() {
+        format!("\"{}\"*", tok.replace('"', ""))
+    } else {
+        let inner = syns
+            .iter()
+            .map(|s| format!("\"{}\"*", s.replace('"', "")))
+            .collect::<Vec<_>>()
+            .join(" OR ");
+        format!("({inner})")
+    }
+}
+
+fn token_matches_product(tok: &str, prod_words: &HashSet<String>, prod_norm: &str) -> bool {
+    if prod_words.contains(tok) || prod_norm.contains(tok) {
+        return true;
+    }
+    token_synonyms(tok)
+        .iter()
+        .any(|syn| prod_words.contains(*syn) || prod_norm.contains(syn))
 }
 
 fn run_fts_query(
@@ -239,7 +383,7 @@ fn run_fts_query(
          JOIN products p ON p.id = f.rowid
          JOIN stores s ON s.id = p.store_id
          WHERE products_fts MATCH ?1 AND s.city_id = ?2 AND p.available = 1 AND p.price_cents > 0
-         LIMIT 350",
+         LIMIT 2500",
     )?;
     let rows = stmt.query_map(params![match_expr, city_id], |r| {
         let pack_unit_str: Option<String> = r.get(7)?;
@@ -275,7 +419,7 @@ fn query_candidates(
 
     let fts_and = primary
         .iter()
-        .map(|t| format!("\"{}\"*", t.replace('"', "")))
+        .map(|t| token_fts_clause(t))
         .collect::<Vec<_>>()
         .join(" AND ");
     let mut rows = run_fts_query(conn, city_id, &fts_and)?;
@@ -283,7 +427,7 @@ fn query_candidates(
     if rows.len() < 4 && primary.len() > 1 {
         let fts_or = primary
             .iter()
-            .map(|t| format!("\"{}\"*", t.replace('"', "")))
+            .map(|t| token_fts_clause(t))
             .collect::<Vec<_>>()
             .join(" OR ");
         rows = run_fts_query(conn, city_id, &fts_or)?;
@@ -292,18 +436,37 @@ fn query_candidates(
     Ok(rows)
 }
 
-fn score_candidate(parsed: &ParsedBasketLine, text_tokens: &[String], row: &ProductCandidateRow) -> f64 {
+fn score_candidate(
+    parsed: &ParsedBasketLine,
+    text_tokens: &[String],
+    row: &ProductCandidateRow,
+    extra_trap_norm: Option<&str>,
+    require_first_token: bool,
+) -> f64 {
     let prod_norm = &row.normalized_name;
-    let cat_norm = row.category.as_deref().map(normalize_text).unwrap_or_default();
+    let cat_raw = row.category.as_deref().unwrap_or("");
 
-    if has_excluded_trap(&parsed.normalized_query, prod_norm, &cat_norm) {
+    if has_excluded_trap(&parsed.normalized_query, prod_norm, cat_raw) {
         return -1000.0;
+    }
+    if let Some(trap_q) = extra_trap_norm {
+        if has_excluded_trap(trap_q, prod_norm, cat_raw) {
+            return -1000.0;
+        }
     }
 
     let prod_words: HashSet<String> = tokenize_for_search(prod_norm).into_iter().collect();
+    if require_first_token {
+        if let Some(first) = text_tokens.first() {
+            if !token_matches_product(first, &prod_words, prod_norm) {
+                return -1000.0;
+            }
+        }
+    }
+
     let mut matched_tokens = 0_usize;
     for tok in text_tokens {
-        if prod_words.contains(tok) || prod_norm.contains(tok.as_str()) {
+        if token_matches_product(tok, &prod_words, prod_norm) {
             matched_tokens += 1;
         }
     }
@@ -352,13 +515,23 @@ fn pick_best_per_store(
     store_name_map: &HashMap<String, String>,
     quantity: i64,
     pinned_ean: Option<&str>,
+    is_fallback: bool,
 ) -> HashMap<String, Option<MatchedOffer>> {
     let mut result = HashMap::new();
 
     for store_id in store_ids {
-        let mut candidates: Vec<&(ProductCandidateRow, f64)> = scored
+        let store_all: Vec<&(ProductCandidateRow, f64)> = scored
             .iter()
-            .filter(|(r, _)| &r.store_id == store_id && pinned_ean.map(|e| r.ean.as_deref() == Some(e)).unwrap_or(true))
+            .filter(|(r, _)| {
+                &r.store_id == store_id
+                    && pinned_ean.map(|e| r.ean.as_deref() == Some(e)).unwrap_or(true)
+            })
+            .collect();
+
+        let store_max = store_all.iter().map(|(_, s)| *s).fold(f64::NEG_INFINITY, f64::max);
+        let mut candidates: Vec<&(ProductCandidateRow, f64)> = store_all
+            .into_iter()
+            .filter(|(_, s)| *s >= store_max - 35.0)
             .collect();
 
         candidates.sort_by(|a, b| {
@@ -383,6 +556,7 @@ fn pick_best_per_store(
             product_url: row.product_url.clone(),
             updated_at: row.updated_at.clone(),
             score: (*score * 10.0).round() / 10.0,
+            is_equivalent_fallback: is_fallback,
         });
 
         result.insert(store_id.clone(), offer);
@@ -427,10 +601,154 @@ fn choose_shared_ean(scored: &[(ProductCandidateRow, f64)]) -> Option<String> {
     shared.into_iter().next().map(|(ean, _)| ean)
 }
 
+fn build_relaxed_fallback_queries(seed_query: &str, desired_pack: Option<PackInfo>) -> Vec<String> {
+    let (tokens, _) = build_search_tokens(seed_query);
+    if tokens.is_empty() {
+        return Vec::new();
+    }
+
+    let mut out = Vec::new();
+    let seed_norm = normalize_text(seed_query);
+    let pack_suffix = desired_pack.map(|p| match p.unit {
+        PackUnit::G if p.qty >= 1000.0 && (p.qty % 1000.0).abs() < 1.0 => {
+            format!(" {}kg", (p.qty / 1000.0).round() as i64)
+        }
+        PackUnit::G => format!(" {}g", p.qty.round() as i64),
+        PackUnit::Ml if p.qty >= 1000.0 && (p.qty % 1000.0).abs() < 1.0 => {
+            format!(" {}L", (p.qty / 1000.0).round() as i64)
+        }
+        PackUnit::Ml => format!(" {}ml", p.qty.round() as i64),
+        PackUnit::Un => String::new(),
+    }).unwrap_or_default();
+
+    // Tentativa 1: remover adjetivos/variedades opcionais (ex: "arroz branco 5kg" -> "arroz 5kg")
+    let stripped: Vec<&str> = tokens
+        .iter()
+        .map(String::as_str)
+        .filter(|t| !is_optional_modifier(t))
+        .collect();
+    if !stripped.is_empty() && stripped.len() < tokens.len() {
+        let cand = format!("{}{}", stripped.join(" "), pack_suffix).trim().to_string();
+        if normalize_text(&cand) != seed_norm {
+            out.push(cand);
+        }
+    }
+
+    // Tentativa 2: nucleo principal (1 ou 2 palavras essenciais, sem marca ou adjetivos)
+    let core_len = if tokens.len() >= 2 && is_two_word_core_head(&tokens[0]) {
+        2
+    } else {
+        1
+    };
+    if tokens.len() > core_len {
+        let core_only = tokens[..core_len].join(" ");
+        let with_pack = if !pack_suffix.is_empty() {
+            format!("{core_only}{pack_suffix}")
+        } else {
+            core_only.clone()
+        };
+        if normalize_text(&with_pack) != seed_norm
+            && !out.iter().any(|x| normalize_text(x) == normalize_text(&with_pack))
+        {
+            out.push(with_pack);
+        }
+        if !pack_suffix.is_empty()
+            && !out.iter().any(|x| normalize_text(x) == normalize_text(&core_only))
+        {
+            out.push(core_only);
+        }
+    }
+
+    // Se core_len == 2 incluiu uma marca (ex: "leite parmalat"), garantir fallback para substantivo principal ("leite 1L")
+    if core_len > 1 && tokens.len() >= 2 {
+        let single_head = &tokens[0];
+        let single_with_pack = if !pack_suffix.is_empty() {
+            format!("{single_head}{pack_suffix}")
+        } else {
+            single_head.clone()
+        };
+        if normalize_text(&single_with_pack) != seed_norm
+            && !out.iter().any(|x| normalize_text(x) == normalize_text(&single_with_pack))
+        {
+            out.push(single_with_pack);
+        }
+        if !pack_suffix.is_empty()
+            && !out.iter().any(|x| normalize_text(x) == normalize_text(single_head))
+        {
+            out.push(single_head.clone());
+        }
+    }
+
+    out
+}
+
+fn score_and_pick_stage(
+    conn: &Connection,
+    city_id: &str,
+    parsed_stage: &ParsedBasketLine,
+    target_stores: &[String],
+    store_name_map: &HashMap<String, String>,
+    quantity: i64,
+    extra_trap_norm: Option<&str>,
+    require_first_token: bool,
+    is_fallback: bool,
+) -> rusqlite::Result<HashMap<String, Option<MatchedOffer>>> {
+    let (text_tokens, _) = build_search_tokens(&parsed_stage.query);
+    if text_tokens.is_empty() {
+        return Ok(HashMap::new());
+    }
+    let raw_candidates = query_candidates(conn, city_id, parsed_stage)?;
+    let scored: Vec<(ProductCandidateRow, f64)> = raw_candidates
+        .into_iter()
+        .map(|row| {
+            let sc = score_candidate(
+                parsed_stage,
+                &text_tokens,
+                &row,
+                extra_trap_norm,
+                require_first_token,
+            );
+            (row, sc)
+        })
+        .filter(|(_, sc)| *sc > 0.0)
+        .collect();
+
+    Ok(pick_best_per_store(
+        &scored,
+        target_stores,
+        store_name_map,
+        quantity,
+        None,
+        is_fallback,
+    ))
+}
+
 pub fn compare_basket(
     conn: &mut Connection,
     city_id: &str,
     raw_lines: &[String],
+    mode: CompareMode,
+    transport_cost_cents: i64,
+    log_telemetry: bool,
+) -> rusqlite::Result<BasketComparisonResult> {
+    let specs: Vec<CompareItemSpec> = raw_lines
+        .iter()
+        .filter_map(|l| parse_basket_line(l))
+        .map(|p| CompareItemSpec {
+            raw: p.raw,
+            query: p.query,
+            fallback_query: None,
+            display_label: None,
+            quantity: p.quantity,
+        })
+        .collect();
+    compare_basket_specs(conn, city_id, &specs, mode, transport_cost_cents, log_telemetry)
+}
+
+pub fn compare_basket_specs(
+    conn: &mut Connection,
+    city_id: &str,
+    specs: &[CompareItemSpec],
     mode: CompareMode,
     transport_cost_cents: i64,
     log_telemetry: bool,
@@ -449,46 +767,144 @@ pub fn compare_basket(
     let store_name_map: HashMap<String, String> = stores.into_iter().collect();
     let coupons = get_active_sponsored_coupons(conn, city_id)?;
 
-    let parsed_lines: Vec<ParsedBasketLine> = raw_lines
+    struct ResolvedSpec<'a> {
+        spec: &'a CompareItemSpec,
+        parsed: ParsedBasketLine,
+    }
+    let parsed_specs: Vec<ResolvedSpec<'_>> = specs
         .iter()
-        .filter_map(|l| parse_basket_line(l))
+        .filter_map(|spec| {
+            let mut p = parse_basket_line(&spec.query)?;
+            p.raw = if spec.raw.trim().is_empty() {
+                spec.query.clone()
+            } else {
+                spec.raw.clone()
+            };
+            if spec.quantity > 0 {
+                p.quantity = spec.quantity;
+            }
+            Some(ResolvedSpec { spec, parsed: p })
+        })
         .collect();
 
-    let mut items = Vec::with_capacity(parsed_lines.len());
-    let mut telemetry = Vec::with_capacity(parsed_lines.len());
+    let mut items = Vec::with_capacity(parsed_specs.len());
+    let mut telemetry = Vec::with_capacity(parsed_specs.len());
 
-    for parsed in parsed_lines {
+    for ResolvedSpec { spec, parsed } in parsed_specs {
         let (text_tokens, _) = build_search_tokens(&parsed.query);
         let raw_candidates = query_candidates(conn, city_id, &parsed)?;
 
         let scored: Vec<(ProductCandidateRow, f64)> = raw_candidates
             .into_iter()
             .map(|row| {
-                let sc = score_candidate(&parsed, &text_tokens, &row);
+                let sc = score_candidate(&parsed, &text_tokens, &row, None, false);
                 (row, sc)
             })
             .filter(|(_, sc)| *sc > 0.0)
             .collect();
 
-        let max_score = scored.iter().map(|(_, s)| *s).fold(0.0_f64, f64::max);
-        let filtered_scored: Vec<(ProductCandidateRow, f64)> = scored
-            .into_iter()
-            .filter(|(_, s)| *s >= max_score - 50.0)
-            .collect();
-
-        let pinned_ean = if mode == CompareMode::MesmoEan {
-            choose_shared_ean(&filtered_scored)
+        let (pinned_ean, offers_by_store) = if mode == CompareMode::MesmoEan {
+            let max_score = scored.iter().map(|(_, s)| *s).fold(0.0_f64, f64::max);
+            let filtered_scored: Vec<(ProductCandidateRow, f64)> = scored
+                .into_iter()
+                .filter(|(_, s)| *s >= max_score - 50.0)
+                .collect();
+            let pinned = choose_shared_ean(&filtered_scored);
+            let offers = pick_best_per_store(
+                &filtered_scored,
+                &store_ids,
+                &store_name_map,
+                parsed.quantity,
+                pinned.as_deref(),
+                false,
+            );
+            (pinned, offers)
         } else {
-            None
-        };
+            let mut offers = pick_best_per_store(
+                &scored,
+                &store_ids,
+                &store_name_map,
+                parsed.quantity,
+                None,
+                false,
+            );
 
-        let offers_by_store = pick_best_per_store(
-            &filtered_scored,
-            &store_ids,
-            &store_name_map,
-            parsed.quantity,
-            pinned_ean.as_deref(),
-        );
+            // Stage 2a: fallback explicito enviado pelo assistente / categoria (ex: marca substituida por equivalente)
+            let mut missing_stores: Vec<String> = store_ids
+                .iter()
+                .filter(|sid| offers.get(*sid).and_then(|o| o.as_ref()).is_none())
+                .cloned()
+                .collect();
+
+            if !missing_stores.is_empty() {
+                if let Some(fb_raw) = spec.fallback_query.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+                    if let Some(mut fb_parsed) = parse_basket_line(fb_raw) {
+                        if fb_parsed.desired_pack.is_none() {
+                            fb_parsed.desired_pack = parsed.desired_pack;
+                        }
+                        if fb_parsed.normalized_query != parsed.normalized_query {
+                            let fb_offers = score_and_pick_stage(
+                                conn,
+                                city_id,
+                                &fb_parsed,
+                                &missing_stores,
+                                &store_name_map,
+                                parsed.quantity,
+                                Some(&parsed.normalized_query),
+                                false,
+                                true,
+                            )?;
+                            for (sid, opt) in fb_offers {
+                                if opt.is_some() {
+                                    offers.insert(sid, opt);
+                                }
+                            }
+                            missing_stores.retain(|sid| offers.get(sid).and_then(|o| o.as_ref()).is_none());
+                        }
+                    }
+                }
+            }
+
+            // Stage 2b: relaxamento progressivo (tira adjetivos como "branco"/"prata"/"rolos" ou foca no nucleo)
+            if !missing_stores.is_empty() {
+                let seed = spec
+                    .fallback_query
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or(&parsed.query);
+                let relaxed_list = build_relaxed_fallback_queries(seed, parsed.desired_pack);
+                for rq in relaxed_list {
+                    if missing_stores.is_empty() {
+                        break;
+                    }
+                    if let Some(mut rq_parsed) = parse_basket_line(&rq) {
+                        if rq_parsed.desired_pack.is_none() {
+                            rq_parsed.desired_pack = parsed.desired_pack;
+                        }
+                        let rq_offers = score_and_pick_stage(
+                            conn,
+                            city_id,
+                            &rq_parsed,
+                            &missing_stores,
+                            &store_name_map,
+                            parsed.quantity,
+                            Some(&parsed.normalized_query),
+                            true,
+                            true,
+                        )?;
+                        for (sid, opt) in rq_offers {
+                            if opt.is_some() {
+                                offers.insert(sid, opt);
+                            }
+                        }
+                        missing_stores.retain(|sid| offers.get(sid).and_then(|o| o.as_ref()).is_none());
+                    }
+                }
+            }
+
+            (None, offers)
+        };
 
         let mut cheapest_store_id: Option<String> = None;
         let mut cheapest_line_total_cents: Option<i64> = None;
@@ -509,11 +925,19 @@ pub fn compare_basket(
             }
         }
 
+        let display_q = spec
+            .display_label
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .unwrap_or(&parsed.query)
+            .to_string();
+
         telemetry.push(SearchEventInput {
             city_id: city_id.to_string(),
             basket_id: basket_id.clone(),
-            query_text: parsed.query.clone(),
-            normalized_query: parsed.normalized_query.clone(),
+            query_text: display_q.clone(),
+            normalized_query: normalize_text(&display_q),
             matched_ean: cheapest_ean,
             best_price_cents: cheapest_line_total_cents,
             created_at: now_iso.clone(),
@@ -521,7 +945,7 @@ pub fn compare_basket(
 
         items.push(BasketItemComparison {
             raw_line: parsed.raw,
-            query: parsed.query,
+            query: display_q,
             quantity: parsed.quantity,
             mode_used: mode,
             pinned_ean,

@@ -1079,8 +1079,8 @@ pub fn resolve_smart_basket_sync(
         // Agrupa SKUs iguais entre mercados (EAN ou nome normalizado) para medir giro real (store_count)
         let mut groups_map: HashMap<String, CandidateGroup> = HashMap::new();
         for r in raw_rows {
-            let cat_norm = r.category.as_deref().map(normalize_text).unwrap_or_default();
-            if has_excluded_trap(&norm_query, &r.normalized_name, &cat_norm) {
+            let cat_raw = r.category.as_deref().unwrap_or("");
+            if has_excluded_trap(&norm_query, &r.normalized_name, cat_raw) {
                 continue;
             }
             if !text_tokens.is_empty() && !r.normalized_name.contains(&text_tokens[0]) {

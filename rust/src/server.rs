@@ -1,6 +1,7 @@
 use crate::assistant::{interpret_prompt_auto, resolve_smart_basket_sync};
 use crate::collector::{
-    build_http_client, check_city_ceps, crawl_city, fetch_on_demand_query, CrawlMode,
+    build_http_client, check_city_ceps, crawl_city, fetch_on_demand_query,
+    fetch_on_demand_query_for_stores, CrawlMode,
 };
 use crate::db::{
     delete_feed_source, delete_flyer_source, delete_user_preference, get_b2b_insights,
@@ -15,8 +16,10 @@ use crate::nfce::{
     FetchUrlOutcome, NfceImportResponse,
 };
 use crate::normalizer::normalize_text;
-use crate::optimizer::{compare_basket, CompareMode};
-use crate::stores::{coverage_for_city, match_physical_store, stores_for_city, CITIES};
+use crate::optimizer::{
+    compare_basket_specs, parse_basket_line, CompareItemSpec, CompareMode,
+};
+use crate::stores::{coverage_for_city, match_physical_store, stores_for_city, StoreAdapter, CITIES};
 use axum::extract::{Path as AxumPath, Query, State};
 use axum::http::{header, StatusCode};
 use axum::response::{Html, IntoResponse};
@@ -82,11 +85,25 @@ struct SuggestQuery {
     limit: Option<usize>,
 }
 
+#[derive(Debug, Clone, Deserialize)]
+#[serde(untagged)]
+enum CompareItemInput {
+    Text(String),
+    Detailed {
+        query: String,
+        #[serde(rename = "fallbackQuery")]
+        fallback_query: Option<String>,
+        #[serde(rename = "displayLabel")]
+        display_label: Option<String>,
+        quantity: Option<i64>,
+    },
+}
+
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct CompareRequest {
     city_id: Option<String>,
-    items: Option<Vec<String>>,
+    items: Option<Vec<CompareItemInput>>,
     mode: Option<String>,
     transport_cost_reais: Option<f64>,
 }
@@ -307,12 +324,66 @@ async fn handle_b2b(
     }
 }
 
+fn to_compare_specs(items: &[CompareItemInput]) -> Vec<CompareItemSpec> {
+    items
+        .iter()
+        .filter_map(|inp| match inp {
+            CompareItemInput::Text(line) => {
+                let parsed = parse_basket_line(line)?;
+                Some(CompareItemSpec {
+                    raw: parsed.raw,
+                    query: parsed.query,
+                    fallback_query: None,
+                    display_label: None,
+                    quantity: parsed.quantity,
+                })
+            }
+            CompareItemInput::Detailed {
+                query,
+                fallback_query,
+                display_label,
+                quantity,
+            } => {
+                let trimmed = query.trim();
+                if trimmed.is_empty() {
+                    return None;
+                }
+                let parsed = parse_basket_line(trimmed);
+                let qty = quantity
+                    .filter(|q| *q > 0)
+                    .or_else(|| parsed.as_ref().map(|p| p.quantity))
+                    .unwrap_or(1);
+                let clean_q = parsed
+                    .as_ref()
+                    .map(|p| p.query.clone())
+                    .unwrap_or_else(|| trimmed.to_string());
+                Some(CompareItemSpec {
+                    raw: trimmed.to_string(),
+                    query: clean_q,
+                    fallback_query: fallback_query
+                        .as_deref()
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty())
+                        .map(ToString::to_string),
+                    display_label: display_label
+                        .as_deref()
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty())
+                        .map(ToString::to_string),
+                    quantity: qty,
+                })
+            }
+        })
+        .collect()
+}
+
 async fn handle_compare(
     State(state): State<AppState>,
     Json(payload): Json<CompareRequest>,
 ) -> impl IntoResponse {
-    let items = payload.items.unwrap_or_default();
-    if items.is_empty() {
+    let items_in = payload.items.unwrap_or_default();
+    let specs = to_compare_specs(&items_in);
+    if specs.is_empty() {
         return json_err(StatusCode::BAD_REQUEST, "Envie ao menos 1 item na lista.");
     }
 
@@ -331,10 +402,10 @@ async fn handle_compare(
 
     let db = state.db.clone();
     let city_c = city_id.clone();
-    let items_c = items.clone();
+    let specs_c = specs.clone();
     let res = tokio::task::spawn_blocking(move || {
         let mut conn = db.lock().expect("db lock poisoned");
-        compare_basket(&mut conn, &city_c, &items_c, mode, transport_cost_cents, true)
+        compare_basket_specs(&mut conn, &city_c, &specs_c, mode, transport_cost_cents, true)
     })
     .await;
 
@@ -344,18 +415,45 @@ async fn handle_compare(
         Err(e) => return json_err(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
     };
 
-    // Camada 3: Busca sob demanda para ate 3 itens raros com <= 1 oferta no banco
-    let rare_queries: Vec<String> = cmp
+    // Camada 3: Busca sob demanda nas redes online que faltaram este item (ate 3 itens)
+    let online_store_ids: Vec<String> = stores_for_city(Some(&city_id))
+        .into_iter()
+        .filter(|s| {
+            matches!(
+                s.adapter,
+                StoreAdapter::Vtex | StoreAdapter::TendaRest | StoreAdapter::GpaSearch
+            )
+        })
+        .map(|s| s.id.to_string())
+        .collect();
+
+    let mut missing_tasks: Vec<(String, Vec<String>)> = cmp
         .items
         .iter()
-        .filter(|it| it.offers_by_store.values().filter(|v| v.is_some()).count() <= 1)
-        .take(3)
-        .map(|it| it.query.clone())
+        .enumerate()
+        .filter_map(|(idx, it)| {
+            let missing_online: Vec<String> = online_store_ids
+                .iter()
+                .filter(|sid| it.offers_by_store.get(*sid).and_then(|o| o.as_ref()).is_none())
+                .cloned()
+                .collect();
+            if missing_online.is_empty() {
+                return None;
+            }
+            let clean_q = specs
+                .get(idx)
+                .and_then(|sp| sp.fallback_query.as_deref())
+                .unwrap_or(&it.query)
+                .to_string();
+            Some((clean_q, missing_online))
+        })
         .collect();
+
+    missing_tasks.sort_by(|a, b| b.1.len().cmp(&a.1.len()));
 
     let mut enriched_queries = Vec::new();
     let mut total_added = 0_i64;
-    for rq in rare_queries {
+    for (rq, target_stores) in missing_tasks.into_iter().take(3) {
         let should_fetch = {
             let mut cache = state.on_demand_cache.lock().expect("cache lock poisoned");
             check_and_mark_on_demand(&mut cache, &city_id, &rq, Utc::now())
@@ -364,7 +462,10 @@ async fn handle_compare(
             continue;
         }
         if let Ok(_permit) = state.on_demand_sem.acquire().await {
-            if let Ok(added) = fetch_on_demand_query(state.db.clone(), &city_id, &rq).await {
+            if let Ok(added) =
+                fetch_on_demand_query_for_stores(state.db.clone(), &city_id, &rq, Some(&target_stores))
+                    .await
+            {
                 if added > 0 {
                     total_added += added;
                     enriched_queries.push(rq);
@@ -376,10 +477,10 @@ async fn handle_compare(
     if total_added > 0 {
         let db2 = state.db.clone();
         let city2 = city_id.clone();
-        let items2 = items.clone();
+        let specs2 = specs.clone();
         if let Ok(Ok(refreshed)) = tokio::task::spawn_blocking(move || {
             let mut conn = db2.lock().expect("db lock poisoned");
-            compare_basket(&mut conn, &city2, &items2, mode, transport_cost_cents, false)
+            compare_basket_specs(&mut conn, &city2, &specs2, mode, transport_cost_cents, false)
         })
         .await
         {

@@ -495,6 +495,16 @@ mod tests {
         ));
         assert!(has_excluded_trap("leite integral 1l", "doce de leite mimosa 400g", ""));
         assert!(!has_excluded_trap("leite integral 1l", "leite uht integral lider 1l", ""));
+        assert!(!has_excluded_trap(
+            "cafe 500g",
+            "cafe bulnez tradicional 500g",
+            "Mercearia > Cafés, chás e achocolatados > Café torrado e moído"
+        ));
+        assert!(has_excluded_trap(
+            "cafe 500g",
+            "achocolatado em po",
+            "Mercearia > Cafés, chás e achocolatados > Achocolatado em pó"
+        ));
     }
 
     #[test]
@@ -1022,5 +1032,108 @@ mod tests {
         assert_eq!(clars.len(), 1);
         assert_eq!(clars[0].intent_key, "banana");
         assert_eq!(clars[0].quick_options.len(), 2);
+    }
+
+    #[test]
+    fn test_swapped_brand_falls_back_to_equivalent_in_other_stores() {
+        let mut conn = open_memory_db().unwrap();
+        seed_stores_and_coupons(&mut conn, ALL_STORES).unwrap();
+        upsert_products_batch(
+            &mut conn,
+            &[
+                make_prod("cwb-muffato", "c1", Some("7891000100103"), "Café Torrado e Moído Extraforte Melitta Caixa 500g", 2499),
+                make_prod("cwb-angeloni", "c2", Some("7891000200202"), "Café Três Corações Tradicional 500g", 2299),
+                make_prod("cwb-festval", "c3", Some("7891000300301"), "Bebida Láctea UHT Latte com Café Nescafé 270ml", 879),
+            ],
+        )
+        .unwrap();
+
+        let specs = vec![crate::optimizer::CompareItemSpec {
+            raw: "Café Torrado e Moído Extraforte Melitta Caixa 500g".to_string(),
+            query: "Café Torrado e Moído Extraforte Melitta Caixa 500g".to_string(),
+            fallback_query: Some("cafe 500g".to_string()),
+            display_label: Some("Café 500g".to_string()),
+            quantity: 2,
+        }];
+
+        let res = crate::optimizer::compare_basket_specs(
+            &mut conn,
+            "curitiba-pr",
+            &specs,
+            CompareMode::Equivalente,
+            1200,
+            false,
+        )
+        .unwrap();
+
+        let item = &res.items[0];
+        let muffato = item.offers_by_store["cwb-muffato"].as_ref().unwrap();
+        assert_eq!(muffato.raw_name, "Café Torrado e Moído Extraforte Melitta Caixa 500g");
+        assert!(!muffato.is_equivalent_fallback);
+
+        let angeloni = item.offers_by_store["cwb-angeloni"].as_ref().unwrap();
+        assert_eq!(angeloni.raw_name, "Café Três Corações Tradicional 500g");
+        assert!(angeloni.is_equivalent_fallback);
+        assert_eq!(angeloni.line_total_cents, 4598);
+
+        // Nao deve cair em armadilha de bebida lactea de cafe
+        assert!(item.offers_by_store["cwb-festval"].is_none());
+    }
+
+    #[test]
+    fn test_synonyms_units_and_relaxed_modifiers_match_across_stores() {
+        let mut conn = open_memory_db().unwrap();
+        seed_stores_and_coupons(&mut conn, ALL_STORES).unwrap();
+        upsert_products_batch(
+            &mut conn,
+            &[
+                make_prod("cwb-muffato", "q1", None, "Queijo Muçarela Tirolez Fatiado 150g", 999),
+                make_prod("cwb-muffato", "q2", None, "Pizza Sadia Mussarela 460g", 1899),
+                make_prod("cwb-muffato", "p1", None, "Papel Higiênico Folha Dupla com 12 Unidades", 1799),
+                make_prod("cwb-angeloni", "p2", None, "Papel Higiênico Neve Leve 24 Pague 21 Unidades", 3499),
+                make_prod("cwb-festval", "a1", None, "Arroz Prato Fino Tipo I 5kg", 2999),
+                make_prod("cwb-festval", "a2", None, "Meu Menu Perdigão Stogonoff com Arroz Branco 300g", 1339),
+                make_prod("cwb-angeloni", "b1", None, "Banana Branca Kg", 799),
+            ],
+        )
+        .unwrap();
+
+        let lines = vec![
+            "Queijo mussarela".to_string(),
+            "Papel higiênico 12 rolos".to_string(),
+            "Arroz branco 5kg".to_string(),
+            "Banana Prata 1kg".to_string(),
+        ];
+
+        let res = compare_basket(
+            &mut conn,
+            "curitiba-pr",
+            &lines,
+            CompareMode::Equivalente,
+            1200,
+            false,
+        )
+        .unwrap();
+
+        let q_muf = res.items[0].offers_by_store["cwb-muffato"].as_ref().unwrap();
+        assert_eq!(q_muf.raw_name, "Queijo Muçarela Tirolez Fatiado 150g");
+
+        let p_muf = res.items[1].offers_by_store["cwb-muffato"].as_ref().unwrap();
+        assert_eq!(p_muf.raw_name, "Papel Higiênico Folha Dupla com 12 Unidades");
+        let p_ang = res.items[1].offers_by_store["cwb-angeloni"].as_ref().unwrap();
+        assert_eq!(p_ang.raw_name, "Papel Higiênico Neve Leve 24 Pague 21 Unidades");
+
+        let a_fes = res.items[2].offers_by_store["cwb-festval"].as_ref().unwrap();
+        assert_eq!(a_fes.raw_name, "Arroz Prato Fino Tipo I 5kg");
+
+        let b_ang = res.items[3].offers_by_store["cwb-angeloni"].as_ref().unwrap();
+        assert_eq!(b_ang.raw_name, "Banana Branca Kg");
+        assert_eq!(
+            crate::normalizer::extract_pack_info("Banana Branca Kg"),
+            Some(crate::normalizer::PackInfo {
+                qty: 1000.0,
+                unit: crate::normalizer::PackUnit::G,
+            })
+        );
     }
 }

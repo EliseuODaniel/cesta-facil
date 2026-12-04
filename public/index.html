@@ -1736,7 +1736,7 @@
       localStorage.setItem(listStorageKey(), JSON.stringify(state.basket));
     }
 
-    function addItemToBasket(rawName, qty = 1, intentKey = null) {
+    function addItemToBasket(rawName, qty = 1, intentKey = null, fallbackQuery = null) {
       const clean = String(rawName || "").trim();
       if (!clean) return;
       const existing = state.basket.find((i) => i.name.toLowerCase() === clean.toLowerCase());
@@ -1746,6 +1746,7 @@
         state.basket.push({
           name: clean,
           compareQuery: clean,
+          fallbackQuery: fallbackQuery || null,
           intentKey: intentKey || clean.toLowerCase(),
           qty: Math.max(1, Math.min(30, qty)),
           chosen: null,
@@ -1822,6 +1823,7 @@
           const mapped = {
             name: newIt.displayLabel,
             compareQuery: newIt.compareQuery || newIt.displayLabel,
+            fallbackQuery: newIt.queryUsed || intentKey,
             intentKey,
             qty: newIt.quantity || 1,
             chosen: newIt.chosen || null,
@@ -1981,6 +1983,7 @@
         state.basket = (data.items || []).map((it) => ({
           name: it.displayLabel,
           compareQuery: it.compareQuery || it.displayLabel,
+          fallbackQuery: it.queryUsed || it.intentKey,
           intentKey: it.intentKey,
           qty: it.quantity || 1,
           chosen: it.chosen || null,
@@ -2212,6 +2215,7 @@
             ...x,
             priceDiffCents: x.minPriceCents - picked.minPriceCents,
           }));
+          row.fallbackQuery = row.fallbackQuery || row.intentKey || row.name;
           row.compareQuery = picked.rawName;
           row.learnedApplied = true;
           state.openSwapIdx = null;
@@ -2408,7 +2412,13 @@
       });
       drawer.querySelectorAll(".specific-pick").forEach((btn) => {
         btn.addEventListener("click", () => {
-          addItemToBasket(btn.dataset.label, 1);
+          const baseIntent = state.specificQuery;
+          addItemToBasket(
+            btn.dataset.label,
+            1,
+            baseIntent ? baseIntent.toLowerCase() : null,
+            baseIntent || null,
+          );
           closeSpecificDrawer();
           showToast("Produto específico adicionado");
         });
@@ -2603,10 +2613,12 @@
 
         const payload = {
           cityId: state.city,
-          items: state.basket.map((i) => {
-            const q = i.compareQuery || i.name;
-            return i.qty > 1 ? `${i.qty} ${q}` : q;
-          }),
+          items: state.basket.map((i) => ({
+            query: i.compareQuery || i.name,
+            fallbackQuery: i.fallbackQuery || i.intentKey || null,
+            displayLabel: i.name,
+            quantity: i.qty || 1,
+          })),
           mode: state.mode,
           transportCostReais: state.transportReais,
         };
@@ -2780,86 +2792,114 @@
       }
 
       /* Ranking de mercados */
-      const rankList = document.getElementById("storeRankList");
-      rankList.innerHTML = rankingWithFound
-        .map((r, idx) => {
-          const diff = r.effectiveTotalCents - best.effectiveTotalCents;
-          const missingCount = Math.max(0, r.totalItems - r.foundCount);
-          const diffText =
-            idx === 0
-              ? '<span style="color:var(--accent);font-weight:650;">Mais em conta</span>'
-              : missingCount > 0 && diff < 0
-                ? `<span style="color:var(--amber);">Lista incompleta (${r.foundCount}/${r.totalItems})</span>`
-                : `+${brl(Math.max(0, diff))}`;
+      const mainRanking =
+        cmp.totalItems >= 3
+          ? rankingWithFound.filter((r) => r.coveragePct >= 50)
+          : rankingWithFound;
+      const shownMain = mainRanking.length ? mainRanking : rankingWithFound;
+      const shownIds = new Set(shownMain.map((r) => r.storeId));
+      const partialRanking =
+        cmp.totalItems >= 3
+          ? rankingWithFound.filter((r) => !shownIds.has(r.storeId))
+          : [];
 
-          const itemsHtml = cmp.items
-            .map((it) => {
-              const offer = it.offersByStore ? it.offersByStore[r.storeId] : null;
-              if (!offer) {
-                return `
-                  <div class="offer-row">
-                    <div class="offer-main">
-                      <div class="offer-query">${it.quantity}x ${esc(it.query)}</div>
-                      <div class="offer-prod">Não encontrado neste mercado hoje</div>
-                    </div>
-                    <div class="offer-price-col sub">—</div>
-                  </div>`;
-              }
-              const unitSuffix = offer.baseUnitLabel
-                ? String(offer.baseUnitLabel).replace(/^R\$\/?/i, "").trim()
-                : "";
-              const unitTxt =
-                offer.pricePerBaseUnit && unitSuffix
-                  ? `${brl(Math.round(offer.pricePerBaseUnit * 100))}/${esc(unitSuffix)}`
-                  : "";
+      const renderStoreCard = (r, idx, isPartial = false) => {
+        const diff = r.effectiveTotalCents - best.effectiveTotalCents;
+        const missingCount = Math.max(0, r.totalItems - r.foundCount);
+        const missingLabel = missingCount === 1 ? "Falta 1 item" : `Faltam ${missingCount} itens`;
+        const diffText = isPartial
+          ? `<span style="color:var(--text-muted);font-weight:600;">${r.foundCount} de ${r.totalItems} em oferta</span>`
+          : idx === 0
+            ? '<span style="color:var(--accent);font-weight:650;">Mais em conta</span>'
+            : missingCount > 0 && diff < 0
+              ? `<span style="color:var(--amber);">${missingLabel}</span>`
+              : `+${brl(Math.max(0, diff))}`;
+
+        const itemsHtml = cmp.items
+          .map((it) => {
+            const offer = it.offersByStore ? it.offersByStore[r.storeId] : null;
+            if (!offer) {
               return `
                 <div class="offer-row">
                   <div class="offer-main">
                     <div class="offer-query">${it.quantity}x ${esc(it.query)}</div>
-                    <div class="offer-prod">${esc(offer.rawName)}</div>
-                    <div class="offer-links">
-                      ${offer.productUrl ? `<a href="${esc(offer.productUrl)}" target="_blank" rel="noopener">Ver oferta ↗</a>` : ""}
-                      <button type="button" class="report-trigger"
-                        data-store-id="${esc(r.storeId)}"
-                        data-store-name="${esc(r.storeName)}"
-                        data-raw-name="${esc(offer.rawName)}"
-                        data-price-cents="${offer.unitPriceCents}">
-                        Preço diferente na loja?
-                      </button>
-                    </div>
+                    <div class="offer-prod">Não encontrado neste mercado hoje</div>
                   </div>
-                  <div class="offer-price-col">
-                    <div class="offer-price num">${brl(offer.lineTotalCents)}</div>
-                    ${unitTxt ? `<div class="offer-unit num">${unitTxt}</div>` : ""}
-                  </div>
+                  <div class="offer-price-col sub">—</div>
                 </div>`;
-            })
-            .join("");
-
-          return `
-            <div class="store-card ${idx === 0 ? "is-first open" : ""}" data-store-card="${esc(r.storeId)}">
-              <button type="button" class="store-summary" aria-expanded="${idx === 0 ? "true" : "false"}">
-                <div class="store-left">
-                  <div class="store-title-row">
-                    <span class="rank-num num">${idx + 1}º</span>
-                    <span>${esc(r.storeName)}</span>
+            }
+            const unitSuffix = offer.baseUnitLabel
+              ? String(offer.baseUnitLabel).replace(/^R\$\/?/i, "").trim()
+              : "";
+            const unitTxt =
+              offer.pricePerBaseUnit && unitSuffix
+                ? `${brl(Math.round(offer.pricePerBaseUnit * 100))}/${esc(unitSuffix)}`
+                : "";
+            const equivTag = offer.isEquivalentFallback
+              ? ' <span class="reason-badge" style="margin-left:4px;">Equivalente</span>'
+              : "";
+            return `
+              <div class="offer-row">
+                <div class="offer-main">
+                  <div class="offer-query">${it.quantity}x ${esc(it.query)}</div>
+                  <div class="offer-prod">${esc(offer.rawName)}${equivTag}</div>
+                  <div class="offer-links">
+                    ${offer.productUrl ? `<a href="${esc(offer.productUrl)}" target="_blank" rel="noopener">Ver oferta ↗</a>` : ""}
+                    <button type="button" class="report-trigger"
+                      data-store-id="${esc(r.storeId)}"
+                      data-store-name="${esc(r.storeName)}"
+                      data-raw-name="${esc(offer.rawName)}"
+                      data-price-cents="${offer.unitPriceCents}">
+                      Preço diferente na loja?
+                    </button>
                   </div>
-                  <div class="store-cov">${r.foundCount} de ${r.totalItems} itens encontrados</div>
                 </div>
-                <div class="store-right">
-                  <div class="store-price num">${brl(r.effectiveTotalCents)}</div>
-                  <div class="store-diff num">${diffText}</div>
+                <div class="offer-price-col">
+                  <div class="offer-price num">${brl(offer.lineTotalCents)}</div>
+                  ${unitTxt ? `<div class="offer-unit num">${unitTxt}</div>` : ""}
                 </div>
-              </button>
-              <div class="store-details">
-                ${itemsHtml}
-                <button type="button" class="btn btn-secondary btn-block use-checklist-btn" data-store="${esc(r.storeId)}" style="margin-top:10px;">
-                  Usar ${esc(r.storeName)} no Checklist
-                </button>
+              </div>`;
+          })
+          .join("");
+
+        return `
+          <div class="store-card ${!isPartial && idx === 0 ? "is-first open" : ""}" data-store-card="${esc(r.storeId)}">
+            <button type="button" class="store-summary" aria-expanded="${!isPartial && idx === 0 ? "true" : "false"}">
+              <div class="store-left">
+                <div class="store-title-row">
+                  <span class="rank-num num">${isPartial ? "•" : `${idx + 1}º`}</span>
+                  <span>${esc(r.storeName)}</span>
+                </div>
+                <div class="store-cov">${r.foundCount} de ${r.totalItems} ${isPartial ? "itens em oferta hoje" : "itens encontrados"}</div>
               </div>
-            </div>`;
-        })
-        .join("");
+              <div class="store-right">
+                <div class="store-price num">${brl(r.effectiveTotalCents)}</div>
+                <div class="store-diff num">${diffText}</div>
+              </div>
+            </button>
+            <div class="store-details">
+              ${itemsHtml}
+              <button type="button" class="btn btn-secondary btn-block use-checklist-btn" data-store="${esc(r.storeId)}" style="margin-top:10px;">
+                Usar ${esc(r.storeName)} no Checklist
+              </button>
+            </div>
+          </div>`;
+      };
+
+      const partialSectionHtml = partialRanking.length
+        ? `<details style="margin-top:14px;">
+             <summary style="cursor:pointer;font-size:0.88rem;font-weight:650;color:var(--text-muted);padding:8px 4px;">
+               Ofertas avulsas em outros mercados (${partialRanking.length}) — tabloides e cupons
+             </summary>
+             <div style="margin-top:8px;">
+               ${partialRanking.map((r, i) => renderStoreCard(r, i, true)).join("")}
+             </div>
+           </details>`
+        : "";
+
+      const rankList = document.getElementById("storeRankList");
+      rankList.innerHTML =
+        shownMain.map((r, idx) => renderStoreCard(r, idx, false)).join("") + partialSectionHtml;
 
       rankList.querySelectorAll(".store-summary").forEach((btn) => {
         btn.addEventListener("click", () => {
