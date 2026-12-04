@@ -207,8 +207,70 @@ pub fn token_synonyms(tok: &str) -> &'static [&'static str] {
         "maca" | "macas" => &["maca", "macas"],
         "limao" | "limoes" => &["limao", "limoes"],
         "mamao" | "mamoes" => &["mamao", "mamoes"],
+        "espaguete" | "spaghetti" => &["espaguete", "spaghetti"],
+        "shampoo" | "xampu" => &["shampoo", "xampu"],
         _ => &[],
     }
+}
+
+pub fn similar_phrase_queries(norm_query: &str) -> Vec<&'static str> {
+    const MAP: &[(&str, &[&str])] = &[
+        ("sabao em po", &["lava roupas em po", "lava roupas"]),
+        ("sabao po", &["lava roupas em po", "lava roupas"]),
+        ("sabao liquido", &["lava roupas liquido", "lava roupas"]),
+        ("lava roupas", &["sabao em po", "sabao liquido"]),
+        ("creme dental", &["pasta de dente", "gel dental"]),
+        ("pasta de dente", &["creme dental", "gel dental"]),
+        ("agua sanitaria", &["alvejante", "cloro"]),
+        ("alvejante", &["agua sanitaria"]),
+        ("margarina", &["creme vegetal", "manteiga"]),
+        ("manteiga", &["margarina", "creme vegetal"]),
+        ("espaguete", &["macarrao"]),
+        ("spaghetti", &["macarrao"]),
+        ("molho de tomate", &["extrato de tomate", "passata", "polpa de tomate"]),
+        ("extrato de tomate", &["molho de tomate", "polpa de tomate"]),
+        ("requeijao", &["cream cheese", "queijo cremoso"]),
+        ("peito de peru", &["blanquet de peru", "presunto"]),
+        ("presunto", &["apresuntado", "peito de peru"]),
+        ("patinho", &["coxao mole", "carne moida", "alcatra", "acem"]),
+        ("alcatra", &["contra file", "coxao mole", "patinho"]),
+        ("carne moida", &["patinho", "acem", "coxao mole"]),
+        ("bisteca", &["lombo suino", "pernil suino", "costela suina"]),
+        ("tilapia", &["file de peixe", "merluza", "pescada"]),
+        ("pao de forma", &["pao tradicional", "pao pullman", "pao integral", "pao fatiado"]),
+        ("cream cracker", &["biscoito agua e sal", "cracker", "biscoito salgado"]),
+        ("refrigerante cola", &["coca cola", "pepsi", "refrigerante"]),
+        ("refrigerante guarana", &["guarana", "refrigerante"]),
+        ("cerveja", &["cerveja pilsen", "cerveja puro malte"]),
+        ("desinfetante", &["limpador perfumado", "limpador multiuso"]),
+        ("multiuso", &["limpador multiuso", "limpador"]),
+        ("limpa vidros", &["limpador vidros", "multiuso"]),
+        ("detergente", &["lava loucas liquido", "lava loucas"]),
+        ("queijo mussarela", &["queijo prato", "queijo fatiado", "queijo"]),
+        ("queijo mucarela", &["queijo prato", "queijo fatiado", "queijo"]),
+        ("queijo prato", &["queijo mussarela", "queijo fatiado", "queijo"]),
+        ("feijao carioca", &["feijao preto", "feijao"]),
+        ("feijao preto", &["feijao carioca", "feijao"]),
+        ("oleo de soja", &["oleo de milho", "oleo de girassol", "oleo de canola", "oleo composto"]),
+        ("shampoo", &["condicionador"]),
+        ("xampu", &["condicionador"]),
+        ("condicionador", &["creme para pentear", "shampoo"]),
+        ("papel toalha", &["toalha de papel"]),
+        ("lenco umedecido", &["toalha umedecida"]),
+        ("fralda", &["fralda infantil", "fralda descartavel"]),
+    ];
+
+    let mut out = Vec::new();
+    for &(needle, alts) in MAP {
+        if contains_term(norm_query, needle) || norm_query.contains(needle) {
+            for &alt in alts {
+                if !out.contains(&alt) {
+                    out.push(alt);
+                }
+            }
+        }
+    }
+    out
 }
 
 pub fn compute_price_per_base_unit(price_cents: i64, pack: Option<PackInfo>) -> Option<BaseUnitPrice> {

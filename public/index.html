@@ -958,6 +958,67 @@
     }
     .offer-price { font-weight: 700; }
     .offer-unit { font-size: 0.75rem; color: var(--text-muted); }
+    .match-badge-exact, .match-badge-similar, .match-badge-ok {
+      display: inline-flex;
+      align-items: center;
+      font-size: 0.7rem;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 999px;
+      margin-left: 4px;
+      vertical-align: middle;
+    }
+    .match-badge-exact { background: var(--surface-2); color: var(--text-muted); }
+    .match-badge-similar { background: var(--amber-soft); color: var(--amber); }
+    .match-badge-ok { background: var(--accent-soft); color: var(--accent); }
+    .offer-validate-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 6px;
+    }
+    .val-btn {
+      min-height: 28px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      font-size: 0.75rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .val-btn:hover { border-color: var(--accent); }
+    .val-btn.val-ok { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+    .val-btn.val-swap { border-color: var(--blue); color: var(--blue); }
+    .val-btn.val-remove { color: var(--text-muted); }
+    .val-alt-drawer {
+      margin-top: 8px;
+      padding: 8px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      display: grid;
+      gap: 6px;
+    }
+    .val-alt-opt {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 7px 9px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      text-align: left;
+      cursor: pointer;
+      font-size: 0.8rem;
+    }
+    .val-alt-opt:hover { border-color: var(--accent); }
+    .offer-row.is-removed { opacity: 0.52; }
+    .offer-row.is-removed .offer-prod { text-decoration: line-through; }
 
     /* In-store Checklist */
     .checklist-bar {
@@ -1259,8 +1320,9 @@
       <div id="compareNormalView">
         <div class="segment" role="tablist" aria-label="Modo de comparação">
           <button id="modeEquivBtn" type="button" class="seg-btn active" role="tab" aria-selected="true">Qualquer marca (mais barato)</button>
-          <button id="modeExactBtn" type="button" class="seg-btn" role="tab" aria-selected="false">Mesma marca</button>
+          <button id="modeExactBtn" type="button" class="seg-btn" role="tab" aria-selected="false">Mesma marca (ou parecido)</button>
         </div>
+        <p id="compareModeHint" class="sub" style="font-size:0.8rem;margin:-6px 2px 12px;"></p>
 
         <div id="compareEmptyState" class="card" style="display:none;text-align:center;padding:28px 18px;">
           <h2>Nenhuma comparação feita ainda</h2>
@@ -1600,6 +1662,9 @@
       learnedCount: 0,
       basket: [],
       comparison: null,
+      offerOverrides: {},
+      openOfferSwapKey: null,
+      openStoreCards: {},
       checklistStoreId: null,
       checkedMap: {},
       deferredInstallPrompt: null,
@@ -2633,6 +2698,9 @@
           return;
         }
         state.comparison = data;
+        state.offerOverrides = {};
+        state.openOfferSwapKey = null;
+        state.openStoreCards = {};
         state.checklistStoreId = null;
         renderComparison();
         if (data.onDemandEnriched && data.onDemandEnriched.productsAdded > 0) {
@@ -2656,6 +2724,13 @@
       exact.classList.toggle("active", state.mode === "mesmo_ean");
       equiv.setAttribute("aria-selected", state.mode === "equivalente");
       exact.setAttribute("aria-selected", state.mode === "mesmo_ean");
+      const hintEl = document.getElementById("compareModeHint");
+      if (hintEl) {
+        hintEl.textContent =
+          state.mode === "mesmo_ean"
+            ? "Priorizamos o mesmo produto exato entre os mercados. Onde não houver igual, incluímos um parecido marcado para você validar ou trocar."
+            : "Buscamos o menor preço em cada mercado. Se faltar o item exato, incluímos um parecido para fechar a conta — você valida abaixo.";
+      }
     }
     updateModeButtons();
     document.getElementById("modeEquivBtn").addEventListener("click", () => {
@@ -2673,6 +2748,117 @@
       runCompare(false);
     });
 
+    function getEffectiveOffer(storeId, itemIdx, item) {
+      const baseOffer = item.offersByStore ? item.offersByStore[storeId] : null;
+      const key = `${storeId}|${itemIdx}`;
+      const ov = state.offerOverrides[key] || null;
+      if (ov && ov.removed) {
+        return { key, ov, baseOffer, offer: null, removed: true };
+      }
+      if (ov && ov.customOffer) {
+        const merged = {
+          ...(baseOffer || {}),
+          ...ov.customOffer,
+          alternatives: baseOffer?.alternatives || [],
+        };
+        return { key, ov, baseOffer, offer: merged, removed: false };
+      }
+      return { key, ov, baseOffer, offer: baseOffer, removed: false };
+    }
+
+    function isSimilarOffer(offer) {
+      return Boolean(offer && (offer.isEquivalentFallback || offer.matchKind === "similar"));
+    }
+
+    function computeEffectiveComparison(cmp) {
+      const totalItems = cmp.totalItems || (cmp.items ? cmp.items.length : 0);
+      const rankList = (cmp.ranking || []).map((orig) => {
+        let foundCount = 0;
+        let exactCount = 0;
+        let similarCount = 0;
+        let unvalidatedSimilarCount = 0;
+        let organicTotalCents = 0;
+        const missingItems = [];
+
+        (cmp.items || []).forEach((it, idx) => {
+          const eff = getEffectiveOffer(orig.storeId, idx, it);
+          if (eff.offer) {
+            foundCount += 1;
+            organicTotalCents += eff.offer.lineTotalCents;
+            if (isSimilarOffer(eff.offer) && !(eff.ov && eff.ov.customOffer)) {
+              similarCount += 1;
+              if (!(eff.ov && eff.ov.validated)) {
+                unvalidatedSimilarCount += 1;
+              }
+            } else {
+              exactCount += 1;
+            }
+          } else {
+            missingItems.push(it.query);
+          }
+        });
+
+        let eligibleCoupon = null;
+        if (orig.sponsoredCoupon && organicTotalCents >= orig.sponsoredCoupon.minBasketCents) {
+          eligibleCoupon = orig.sponsoredCoupon;
+        }
+        const effectiveTotalCents = eligibleCoupon
+          ? Math.max(0, organicTotalCents - eligibleCoupon.discountCents)
+          : organicTotalCents;
+        const coveragePct = totalItems > 0 ? Math.round((foundCount * 100) / totalItems) : 0;
+
+        return {
+          ...orig,
+          foundCount,
+          exactCount,
+          similarCount,
+          unvalidatedSimilarCount,
+          totalItems,
+          coveragePct,
+          missingItems,
+          organicTotalCents,
+          sponsoredCoupon: eligibleCoupon,
+          effectiveTotalCents,
+          savingsVsWorstOrganicCents: 0,
+        };
+      });
+
+      rankList.sort((a, b) => {
+        if (b.foundCount !== a.foundCount) return b.foundCount - a.foundCount;
+        if (a.effectiveTotalCents !== b.effectiveTotalCents) {
+          return a.effectiveTotalCents - b.effectiveTotalCents;
+        }
+        return (b.exactCount || 0) - (a.exactCount || 0);
+      });
+
+      const withFound = rankList.filter((r) => r.foundCount > 0);
+      const maxOrg = withFound.reduce((m, r) => Math.max(m, r.organicTotalCents), 0);
+      rankList.forEach((r) => {
+        if (r.foundCount > 0 && maxOrg > r.organicTotalCents) {
+          r.savingsVsWorstOrganicCents = maxOrg - r.organicTotalCents;
+        }
+      });
+
+      return {
+        ...cmp,
+        ranking: rankList,
+        bestSingleStore: withFound[0] || rankList[0] || null,
+      };
+    }
+
+    function formatStoreComposition(r) {
+      if ((r.similarCount || 0) <= 0) {
+        return `${r.foundCount} de ${r.totalItems} itens encontrados`;
+      }
+      const exTxt = `${r.exactCount} ${r.exactCount === 1 ? "exato" : "exatos"}`;
+      const simTxt = `${r.similarCount} ${r.similarCount === 1 ? "parecido" : "parecidos"}`;
+      const valCue =
+        (r.unvalidatedSimilarCount || 0) > 0
+          ? ` · <span style="color:var(--amber);font-weight:650;">${r.unvalidatedSimilarCount} para validar</span>`
+          : ` · <span style="color:var(--accent);font-weight:650;">✓ validados</span>`;
+      return `${r.foundCount} de ${r.totalItems} itens (${exTxt} · ${simTxt})${valCue}`;
+    }
+
     function renderComparison() {
       const normalView = document.getElementById("compareNormalView");
       const checklistView = document.getElementById("checklistView");
@@ -2688,12 +2874,12 @@
 
       const empty = document.getElementById("compareEmptyState");
       const wrap = document.getElementById("compareResultsWrap");
-      const cmp = state.comparison;
-      if (!cmp || !cmp.ranking || !cmp.ranking.length) {
+      if (!state.comparison || !state.comparison.ranking || !state.comparison.ranking.length) {
         empty.style.display = "block";
         wrap.style.display = "none";
         return;
       }
+      const cmp = computeEffectiveComparison(state.comparison);
       empty.style.display = "none";
       wrap.style.display = "block";
 
@@ -2719,7 +2905,7 @@
           <div class="winner-total num">${brl(best.effectiveTotalCents)}</div>
         </div>
         <div class="winner-meta">
-          <span><strong>${best.foundCount} de ${best.totalItems}</strong> itens encontrados</span>
+          <span><strong>${formatStoreComposition(best)}</strong></span>
           ${savingsLine}
         </div>
         ${couponLine}
@@ -2816,8 +3002,21 @@
               : `+${brl(Math.max(0, diff))}`;
 
         const itemsHtml = cmp.items
-          .map((it) => {
-            const offer = it.offersByStore ? it.offersByStore[r.storeId] : null;
+          .map((it, itemIdx) => {
+            const { key, ov, baseOffer, offer, removed } = getEffectiveOffer(r.storeId, itemIdx, it);
+            if (removed) {
+              return `
+                <div class="offer-row is-removed">
+                  <div class="offer-main">
+                    <div class="offer-query">${it.quantity}x ${esc(it.query)}</div>
+                    <div class="offer-prod">Desconsiderado por você desta loja${baseOffer ? ` (${esc(baseOffer.rawName)})` : ""}</div>
+                    <div class="offer-validate-bar">
+                      <button type="button" class="val-btn val-restore" data-store="${esc(r.storeId)}" data-idx="${itemIdx}">↺ Desfazer</button>
+                    </div>
+                  </div>
+                  <div class="offer-price-col sub">—</div>
+                </div>`;
+            }
             if (!offer) {
               return `
                 <div class="offer-row">
@@ -2835,14 +3034,61 @@
               offer.pricePerBaseUnit && unitSuffix
                 ? `${brl(Math.round(offer.pricePerBaseUnit * 100))}/${esc(unitSuffix)}`
                 : "";
-            const equivTag = offer.isEquivalentFallback
-              ? ' <span class="reason-badge" style="margin-left:4px;">Equivalente</span>'
-              : "";
+            const similar = isSimilarOffer(baseOffer);
+            let statusBadge = "";
+            if (ov && ov.customOffer) {
+              statusBadge = '<span class="match-badge-ok">✓ Trocado</span>';
+            } else if (similar) {
+              statusBadge =
+                ov && ov.validated
+                  ? '<span class="match-badge-ok">✓ Validado</span>'
+                  : '<span class="match-badge-similar">Parecido · validar</span>';
+            }
+
+            const alts = (baseOffer && baseOffer.alternatives) || [];
+            const showOkBtn = similar && !(ov && ov.validated) && !(ov && ov.customOffer);
+            const validateBarHtml =
+              showOkBtn || alts.length || similar
+                ? `<div class="offer-validate-bar">
+                     ${showOkBtn ? `<button type="button" class="val-btn val-ok" data-store="${esc(r.storeId)}" data-idx="${itemIdx}">✓ OK</button>` : ""}
+                     ${alts.length ? `<button type="button" class="val-btn val-swap" data-key="${esc(key)}">${state.openOfferSwapKey === key ? "Fechar ▴" : `Trocar (${alts.length}) ▾`}</button>` : ""}
+                     ${similar ? `<button type="button" class="val-btn val-remove" data-store="${esc(r.storeId)}" data-idx="${itemIdx}">✕ Retirar</button>` : ""}
+                   </div>`
+                : "";
+
+            const altDrawerHtml =
+              state.openOfferSwapKey === key && alts.length
+                ? `<div class="val-alt-drawer">
+                     <div class="sub" style="font-size:0.74rem;">Outras opções em ${esc(r.storeName)}:</div>
+                     ${alts
+                       .map((alt, aIdx) => {
+                         const dCents = alt.lineTotalCents - offer.lineTotalCents;
+                         const dTxt =
+                           dCents < 0
+                             ? `<span style="color:var(--accent);font-weight:700;">−${brl(Math.abs(dCents))}</span>`
+                             : dCents > 0
+                               ? `<span style="color:var(--text-muted);">+${brl(dCents)}</span>`
+                               : `<span>Mesmo preço</span>`;
+                         return `
+                           <button type="button" class="val-alt-opt" data-store="${esc(r.storeId)}" data-idx="${itemIdx}" data-aidx="${aIdx}">
+                             <span style="min-width:0;flex:1;font-weight:600;">${esc(alt.rawName)}</span>
+                             <span class="num" style="text-align:right;flex-shrink:0;">
+                               <strong>${brl(alt.lineTotalCents)}</strong><br/>
+                               <span style="font-size:0.72rem;">${dTxt}</span>
+                             </span>
+                           </button>`;
+                       })
+                       .join("")}
+                   </div>`
+                : "";
+
             return `
               <div class="offer-row">
                 <div class="offer-main">
-                  <div class="offer-query">${it.quantity}x ${esc(it.query)}</div>
-                  <div class="offer-prod">${esc(offer.rawName)}${equivTag}</div>
+                  <div class="offer-query">${it.quantity}x ${esc(it.query)}${statusBadge}</div>
+                  <div class="offer-prod">${esc(offer.rawName)}</div>
+                  ${validateBarHtml}
+                  ${altDrawerHtml}
                   <div class="offer-links">
                     ${offer.productUrl ? `<a href="${esc(offer.productUrl)}" target="_blank" rel="noopener">Ver oferta ↗</a>` : ""}
                     <button type="button" class="report-trigger"
@@ -2862,15 +3108,26 @@
           })
           .join("");
 
+        const hasExplicitOpen = Object.prototype.hasOwnProperty.call(state.openStoreCards, r.storeId);
+        const isCardOpen = hasExplicitOpen ? Boolean(state.openStoreCards[r.storeId]) : (!isPartial && idx === 0);
+        const validateAllBtnHtml =
+          (r.unvalidatedSimilarCount || 0) >= 2
+            ? `<div style="margin-bottom:8px;">
+                 <button type="button" class="btn btn-secondary validate-all-btn" data-store="${esc(r.storeId)}" style="min-height:36px;font-size:0.82rem;width:100%;justify-content:center;">
+                   ✓ Validar todos os ${r.unvalidatedSimilarCount} parecidos de ${esc(r.storeName)}
+                 </button>
+               </div>`
+            : "";
+
         return `
-          <div class="store-card ${!isPartial && idx === 0 ? "is-first open" : ""}" data-store-card="${esc(r.storeId)}">
-            <button type="button" class="store-summary" aria-expanded="${!isPartial && idx === 0 ? "true" : "false"}">
+          <div class="store-card ${!isPartial && idx === 0 ? "is-first" : ""} ${isCardOpen ? "open" : ""}" data-store-card="${esc(r.storeId)}">
+            <button type="button" class="store-summary" aria-expanded="${isCardOpen ? "true" : "false"}">
               <div class="store-left">
                 <div class="store-title-row">
                   <span class="rank-num num">${isPartial ? "•" : `${idx + 1}º`}</span>
                   <span>${esc(r.storeName)}</span>
                 </div>
-                <div class="store-cov">${r.foundCount} de ${r.totalItems} ${isPartial ? "itens em oferta hoje" : "itens encontrados"}</div>
+                <div class="store-cov">${isPartial ? `${r.foundCount} de ${r.totalItems} itens em oferta hoje` : formatStoreComposition(r)}</div>
               </div>
               <div class="store-right">
                 <div class="store-price num">${brl(r.effectiveTotalCents)}</div>
@@ -2878,6 +3135,7 @@
               </div>
             </button>
             <div class="store-details">
+              ${validateAllBtnHtml}
               ${itemsHtml}
               <button type="button" class="btn btn-secondary btn-block use-checklist-btn" data-store="${esc(r.storeId)}" style="margin-top:10px;">
                 Usar ${esc(r.storeName)} no Checklist
@@ -2904,8 +3162,89 @@
       rankList.querySelectorAll(".store-summary").forEach((btn) => {
         btn.addEventListener("click", () => {
           const card = btn.closest(".store-card");
+          const sid = card.dataset.storeCard;
           const isOpen = card.classList.toggle("open");
+          state.openStoreCards[sid] = isOpen;
           btn.setAttribute("aria-expanded", String(isOpen));
+        });
+      });
+
+      rankList.querySelectorAll(".validate-all-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const sid = btn.dataset.store;
+          state.openStoreCards[sid] = true;
+          cmp.items.forEach((it, itemIdx) => {
+            const eff = getEffectiveOffer(sid, itemIdx, it);
+            if (!eff.removed && eff.offer && isSimilarOffer(eff.offer)) {
+              state.offerOverrides[eff.key] = { ...(state.offerOverrides[eff.key] || {}), validated: true };
+            }
+          });
+          renderComparison();
+          showToast("Itens parecidos validados!");
+        });
+      });
+
+      rankList.querySelectorAll(".val-ok").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const sid = btn.dataset.store;
+          const idx = Number(btn.dataset.idx);
+          const key = `${sid}|${idx}`;
+          state.openStoreCards[sid] = true;
+          state.offerOverrides[key] = { ...(state.offerOverrides[key] || {}), validated: true };
+          renderComparison();
+        });
+      });
+
+      rankList.querySelectorAll(".val-swap").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const key = btn.dataset.key;
+          const sid = key.split("|")[0];
+          state.openStoreCards[sid] = true;
+          state.openOfferSwapKey = state.openOfferSwapKey === key ? null : key;
+          renderComparison();
+        });
+      });
+
+      rankList.querySelectorAll(".val-alt-opt").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const sid = btn.dataset.store;
+          const idx = Number(btn.dataset.idx);
+          const aIdx = Number(btn.dataset.aidx);
+          const item = cmp.items[idx];
+          const baseOffer = item?.offersByStore?.[sid];
+          const alt = baseOffer?.alternatives?.[aIdx];
+          if (!alt) return;
+          const key = `${sid}|${idx}`;
+          state.openStoreCards[sid] = true;
+          state.offerOverrides[key] = { customOffer: alt, validated: true, removed: false };
+          state.openOfferSwapKey = null;
+          renderComparison();
+          showToast(`Trocado para ${alt.rawName}`);
+        });
+      });
+
+      rankList.querySelectorAll(".val-remove").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const sid = btn.dataset.store;
+          const idx = Number(btn.dataset.idx);
+          const key = `${sid}|${idx}`;
+          state.openStoreCards[sid] = true;
+          state.offerOverrides[key] = { ...(state.offerOverrides[key] || {}), removed: true };
+          if (state.openOfferSwapKey === key) state.openOfferSwapKey = null;
+          renderComparison();
+        });
+      });
+
+      rankList.querySelectorAll(".val-restore").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const sid = btn.dataset.store;
+          const idx = Number(btn.dataset.idx);
+          const key = `${sid}|${idx}`;
+          state.openStoreCards[sid] = true;
+          if (state.offerOverrides[key]) {
+            delete state.offerOverrides[key].removed;
+          }
+          renderComparison();
         });
       });
 
@@ -2975,7 +3314,7 @@
       const storeRank = cmp.ranking.find((r) => r.storeId === storeId);
       document.getElementById("checklistStoreName").textContent = storeRank ? storeRank.storeName : "Checklist";
 
-      const totalCount = cmp.items.length;
+      let totalCount = 0;
       let doneCount = 0;
       let inCartCents = 0;
       let remainingCents = 0;
@@ -2984,7 +3323,9 @@
         .map((it, idx) => {
           const key = `${storeId}|${idx}|${it.query}`;
           const isDone = Boolean(state.checkedMap[key]);
-          const offer = it.offersByStore ? it.offersByStore[storeId] : null;
+          const { offer, removed } = getEffectiveOffer(storeId, idx, it);
+          if (removed) return "";
+          totalCount += 1;
           const lineCents = offer ? offer.lineTotalCents : 0;
           if (isDone) {
             doneCount += 1;

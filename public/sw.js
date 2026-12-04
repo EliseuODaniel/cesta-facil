@@ -1,4 +1,4 @@
-const CACHE_NAME = "cesta-pwa-v7";
+const CACHE_NAME = "cesta-pwa-v8";
 const SHELL_ASSETS = ["/", "/manifest.webmanifest", "/icon.svg"];
 
 self.addEventListener("install", (event) => {

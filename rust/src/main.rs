@@ -1136,4 +1136,84 @@ mod tests {
             })
         );
     }
+
+    #[test]
+    fn test_mesmo_ean_fills_missing_stores_with_similar_and_alternatives() {
+        let mut conn = open_memory_db().unwrap();
+        seed_stores_and_coupons(&mut conn, ALL_STORES).unwrap();
+        upsert_products_batch(
+            &mut conn,
+            &[
+                make_prod("cwb-muffato", "m1", Some("7893500000111"), "Arroz Camil Branco 5kg", 2499),
+                make_prod("cwb-festval", "f1", Some("7893500000111"), "Arroz Camil Tipo 1 5kg", 2799),
+                make_prod("cwb-angeloni", "a1", Some("7893500000222"), "Arroz Prato Fino Branco 5kg", 2599),
+                make_prod("cwb-angeloni", "a2", Some("7893500000333"), "Arroz Tio João Branco 5kg", 2999),
+            ],
+        )
+        .unwrap();
+
+        let res = compare_basket(
+            &mut conn,
+            "curitiba-pr",
+            &["Arroz 5kg".to_string()],
+            CompareMode::MesmoEan,
+            1200,
+            false,
+        )
+        .unwrap();
+
+        let item = &res.items[0];
+        let muffato = item.offers_by_store["cwb-muffato"].as_ref().unwrap();
+        assert_eq!(muffato.match_kind, "exact");
+        assert!(!muffato.is_equivalent_fallback);
+
+        let festval = item.offers_by_store["cwb-festval"].as_ref().unwrap();
+        assert_eq!(festval.match_kind, "exact");
+
+        let angeloni = item.offers_by_store["cwb-angeloni"].as_ref().unwrap();
+        assert_eq!(angeloni.raw_name, "Arroz Prato Fino Branco 5kg");
+        assert_eq!(angeloni.match_kind, "similar");
+        assert!(angeloni.is_equivalent_fallback);
+        assert_eq!(angeloni.alternatives.len(), 1);
+        assert_eq!(angeloni.alternatives[0].raw_name, "Arroz Tio João Branco 5kg");
+
+        let r_ang = res.ranking.iter().find(|r| r.store_id == "cwb-angeloni").unwrap();
+        assert_eq!(r_ang.found_count, 1);
+        assert_eq!(r_ang.exact_count, 0);
+        assert_eq!(r_ang.similar_count, 1);
+    }
+
+    #[test]
+    fn test_similar_family_phrases_sabao_and_creme_dental() {
+        let mut conn = open_memory_db().unwrap();
+        seed_stores_and_coupons(&mut conn, ALL_STORES).unwrap();
+        upsert_products_batch(
+            &mut conn,
+            &[
+                make_prod("cwb-paodeacucar", "s1", None, "Lava Roupas em Pó OMO Lavagem Perfeita 1,6kg", 2890),
+                make_prod("cwb-paodeacucar", "cd1", None, "Pasta de Dente Colgate Máxima Proteção 90g", 599),
+            ],
+        )
+        .unwrap();
+
+        let res = compare_basket(
+            &mut conn,
+            "curitiba-pr",
+            &["Sabão em pó 1,6kg".to_string(), "Creme dental 90g".to_string()],
+            CompareMode::Equivalente,
+            1200,
+            false,
+        )
+        .unwrap();
+
+        let s_pao = res.items[0].offers_by_store["cwb-paodeacucar"].as_ref().unwrap();
+        assert_eq!(s_pao.raw_name, "Lava Roupas em Pó OMO Lavagem Perfeita 1,6kg");
+        assert_eq!(s_pao.match_kind, "similar");
+        assert!(s_pao.is_equivalent_fallback);
+
+        let cd_pao = res.items[1].offers_by_store["cwb-paodeacucar"].as_ref().unwrap();
+        assert_eq!(cd_pao.raw_name, "Pasta de Dente Colgate Máxima Proteção 90g");
+        assert_eq!(cd_pao.match_kind, "similar");
+        assert!(cd_pao.is_equivalent_fallback);
+    }
 }
